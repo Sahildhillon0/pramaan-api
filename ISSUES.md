@@ -340,7 +340,7 @@ The guard writes its log every 0.2 seconds so that requests never wait. If the p
 
 **Plan:** measure the loss under load, and decide whether a second copy outside the process is worth its cost.
 **Done when:** the loss after a crash under load is reported.
-**Closed on 24 December 2026:** at 1,000 requests a second, 7 to 21 decisions were lost in eleven tries, and traffic continued. A second copy outside the process is not worth its cost for the lab.
+**Closed on 24 December 2026:** at 1,000 requests a second, 7 to 21 decisions were lost in fourteen tries, and traffic continued. A second copy outside the process is not worth its cost for the lab.
 
 ### ISS-37: Some deployment files cannot be read
 
@@ -369,6 +369,10 @@ A partner is known only by its key. Someone who steals the key and calls the par
 
 **Plan:** learn the usual addresses and client program of each partner key, and raise an alert when a key is used from somewhere new.
 **Done when:** a stolen key raises an alert and a partner that changes its server does not get blocked.
+**Closed on 24 December 2026:** three stolen-key attacks and the one missed before all raise an alert on the first request, and three harmless changes by a partner are never refused. What remains:
+- With normal enforcement a slow thief can keep reading (12 of 12 requests), and bulk use is slowed at the thief's address only (41 of 90). In strict mode nothing is read, but a partner that moves is refused too, until someone adds an exemption or allows the address and trains again.
+- A thief inside the partner's own network, or a partner without fixed addresses, is not noticed.
+- A key needs at least 10 normal calls in training before it is watched.
 
 ## Adding an issue
 

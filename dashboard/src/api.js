@@ -28,7 +28,7 @@ export const when = t => (t ? new Date(t).toLocaleString() : '-')
 export const LEVEL = { observe: 'watch', alert: 'alert', challenge: 'ask to sign in again', rate_limit: 'slow down', block: 'block', allow: 'allow' }
 export const KIND = {
   object_access: "reading others' records", credential_stuffing: 'trying leaked passwords', code_guessing: 'guessing a password or code', flow_flood: 'flooding a step',
-  flow_abuse: 'breaking the order of steps', role_abuse: 'using a staff API', heavy_use: 'far more calls than normal',
+  flow_abuse: 'breaking the order of steps', role_abuse: 'using a staff API', key_misuse: 'partner key at a new address', spread_attack: 'one attack from many addresses', heavy_use: 'far more calls than normal',
 }
 
 export function left(until, now) {

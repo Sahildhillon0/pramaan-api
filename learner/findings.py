@@ -13,7 +13,7 @@ TITLES = {
     "object_access": "Reading other users' records", "credential_stuffing": "Trying leaked passwords", "code_guessing": "Guessing a password or code",
     "flow_flood": "Starting a step many times without finishing", "flow_abuse": "Breaking the normal order of steps", "role_abuse": "Using a staff or partner API",
     "heavy_use": "Far more calls than normal", "data_exposure": "API returned more personal data than normal",
-    "spread_attack": "One attack spread over many addresses", "unsafe_provider": "Unsafe reply from a third party", "possible_release": "Many users changed together, possibly a new release",
+    "key_misuse": "A partner key used from a new address", "spread_attack": "One attack spread over many addresses", "unsafe_provider": "Unsafe reply from a third party", "possible_release": "Many users changed together, possibly a new release",
 }
 
 
@@ -33,7 +33,7 @@ def _span(seconds):
 
 
 def _actor(d):
-    if d.get("kind") in ("credential_stuffing", "code_guessing", "unsafe_provider"):
+    if d.get("kind") in ("credential_stuffing", "code_guessing", "unsafe_provider", "key_misuse"):
         return d["source"]
     return d["identity"] or d["source"]
 
@@ -153,6 +153,10 @@ def build(decisions, inventory=None, reviews=None):
 def grants(findings):
     return [{"identity": f["identity"], "type": t, "object": o}
             for f in findings if f["status"] == "allowed" and f["kind"] == "object_access" for t, o in f["records"]]
+
+
+def moved(findings):
+    return [{"identity": f["identity"], "source": f["source"]} for f in findings if f["status"] == "allowed" and f["kind"] == "key_misuse"]
 
 
 BEFORE_LOGIN = ("credential_stuffing", "code_guessing", "flow_flood")

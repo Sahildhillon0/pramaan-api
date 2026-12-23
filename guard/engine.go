@@ -70,6 +70,7 @@ type Model struct {
 	Crowds         map[string]int               `json:"crowds"`
 	Contracts      map[string]Contract          `json:"contracts"`
 	Providers      map[string]Provider          `json:"providers"`
+	Keys           map[string]Key               `json:"keys"`
 	Edges          []Edge                       `json:"edges"`
 }
 
@@ -292,7 +293,9 @@ func (g *Engine) Decide(e *capture.Event) Decision {
 			}
 		}
 	}
-	for _, n := range g.abuse(plain, c) {
+	key := g.key(plain, c)
+	strict = strict || key.strict
+	for _, n := range append(g.abuse(plain, c), key) {
 		if worse(n, d) {
 			d = n
 		}

@@ -1,22 +1,22 @@
 {
-  "after_commit": "3537e20",
+  "after_commit": "87bfa4d",
   "crash": {
     "rate": 1000,
     "runs": [
       {
-        "answered_after": 1437,
-        "answered_before": 2563,
-        "lost": 12
-      },
-      {
-        "answered_after": 1221,
-        "answered_before": 2779,
+        "answered_after": 1466,
+        "answered_before": 2534,
         "lost": 11
       },
       {
-        "answered_after": 1184,
-        "answered_before": 2816,
-        "lost": 8
+        "answered_after": 1230,
+        "answered_before": 2770,
+        "lost": 19
+      },
+      {
+        "answered_after": 1291,
+        "answered_before": 2709,
+        "lost": 11
       }
     ]
   },
@@ -46,18 +46,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.476,
-        "p95_ms": 0.662,
-        "p99_ms": 0.908,
+        "p50_ms": 0.458,
+        "p95_ms": 0.642,
+        "p99_ms": 0.764,
         "requests": 1200
       },
       "rate": 300,
       "warmup_each": 300,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.959,
-        "p95_ms": 1.206,
-        "p99_ms": 1.524,
+        "p50_ms": 0.958,
+        "p95_ms": 1.248,
+        "p99_ms": 1.532,
         "requests": 1200
       }
     },
@@ -65,18 +65,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.34,
-        "p95_ms": 0.428,
-        "p99_ms": 0.585,
+        "p50_ms": 0.335,
+        "p95_ms": 0.407,
+        "p99_ms": 0.576,
         "requests": 4000
       },
       "rate": 1000,
       "warmup_each": 1000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.925,
-        "p95_ms": 1.329,
-        "p99_ms": 1.74,
+        "p50_ms": 0.921,
+        "p95_ms": 1.24,
+        "p99_ms": 1.78,
         "requests": 4000
       }
     },
@@ -84,18 +84,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.317,
-        "p95_ms": 0.395,
-        "p99_ms": 0.531,
+        "p50_ms": 0.314,
+        "p95_ms": 0.379,
+        "p99_ms": 0.499,
         "requests": 12000
       },
       "rate": 3000,
       "warmup_each": 3000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.934,
-        "p95_ms": 1.567,
-        "p99_ms": 1.922,
+        "p50_ms": 0.916,
+        "p95_ms": 1.514,
+        "p99_ms": 1.834,
         "requests": 12000
       }
     }
@@ -160,13 +160,13 @@
           "seconds_to_alert": 70.9
         },
         "partner_key_abuse": {
-          "detected": false,
+          "detected": true,
           "records_read": {
             "enforce": 10,
             "strict": 10,
             "watch": 10
           },
-          "seconds_to_alert": null
+          "seconds_to_alert": 0.0
         },
         "password_spray": {
           "detected": true,
@@ -206,11 +206,11 @@
         }
       },
       "decisions": 1.0,
-      "detected": 10,
-      "incidents": 4,
+      "detected": 11,
+      "incidents": 5,
       "leaks": 0,
-      "model": "m-da29631553",
-      "normal_alerted": 4,
+      "model": "m-de1ece8da6",
+      "normal_alerted": 9,
       "normal_disrupted": 0,
       "normal_refused": {
         "enforce": 0,
@@ -385,7 +385,7 @@
       "detected": 17,
       "incidents": 3,
       "leaks": 0,
-      "model": "m-3791c5f760",
+      "model": "m-e0759abd9b",
       "normal_alerted": 26,
       "normal_disrupted": 0,
       "normal_refused": {
@@ -398,6 +398,56 @@
         "enforce": 27,
         "strict": 18,
         "watch": 99
+      }
+    },
+    "keys": {
+      "attacks": 3,
+      "by_attack": {
+        "stolen_key": {
+          "detected": true,
+          "records_read": {
+            "enforce": 12,
+            "strict": 0,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        },
+        "stolen_key_bulk": {
+          "detected": true,
+          "records_read": {
+            "enforce": 41,
+            "strict": 0,
+            "watch": 90
+          },
+          "seconds_to_alert": 0.0
+        },
+        "stolen_key_same_program": {
+          "detected": true,
+          "records_read": {
+            "enforce": 12,
+            "strict": 0,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        }
+      },
+      "decisions": 1.0,
+      "detected": 3,
+      "incidents": 1,
+      "leaks": 0,
+      "model": "m-c6f9e62118",
+      "normal_alerted": 16,
+      "normal_disrupted": 0,
+      "normal_refused": {
+        "enforce": 0,
+        "strict": 16,
+        "watch": 0
+      },
+      "normal_requests": 956,
+      "records_read": {
+        "enforce": 65,
+        "strict": 0,
+        "watch": 114
       }
     },
     "limits": {
@@ -444,7 +494,7 @@
       "detected": 4,
       "incidents": 1,
       "leaks": 0,
-      "model": "m-a219c66508",
+      "model": "m-d97d797f9e",
       "normal_alerted": 1,
       "normal_disrupted": 8,
       "normal_refused": {
@@ -494,7 +544,7 @@
       "detected": 3,
       "incidents": 0,
       "leaks": 0,
-      "model": "m-575b6f4ac0",
+      "model": "m-dcbb73bb1a",
       "normal_alerted": 15,
       "normal_disrupted": 0,
       "normal_refused": {

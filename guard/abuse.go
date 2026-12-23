@@ -62,6 +62,14 @@ type Provider struct {
 	Fields   map[string][]string `json:"fields"`
 }
 
+// where a partner normally uses its key
+type Key struct {
+	Requests int      `json:"requests"`
+	Sources  []string `json:"sources"`
+	Clients  []string `json:"clients"`
+	Routes   []string `json:"routes"`
+}
+
 type hit struct {
 	at    time.Time
 	value string
@@ -126,6 +134,9 @@ func (g *Engine) read(e *capture.Event, at time.Time) call {
 	c := call{e: e, at: at, route: e.Method + " " + Shape(e.Path), family: e.Method + " " + Family(e.Path), actor: e.Identity.ID, uses: g.uses(e)}
 	if c.actor == "" {
 		c.actor = e.Source
+	} else if e.Identity.Kind == "partner" {
+		// a thief and the partner share the key, so each place is counted alone
+		c.actor += "|" + e.Source
 	}
 	for _, f := range e.RequestFields {
 		if capture.IsSecret(f.Path) {
@@ -258,6 +269,29 @@ func (g *Engine) abuse(d Decision, c call) []Decision {
 		out = append(out, g.stuffing(d, c), g.guessing(d, c))
 	}
 	return out
+}
+
+// a partner that moves looks like a thief at first, so this only alerts unless the API is strict
+func (g *Engine) key(d Decision, c call) Decision {
+	k, ok := g.model.Keys[c.e.Identity.ID]
+	if !ok || c.e.Identity.Kind != "partner" || slices.Contains(k.Sources, c.e.Source) {
+		return d
+	}
+	var first time.Time
+	both := false
+	for _, h := range g.memory.since("places|"+c.e.Identity.ID, c.at, window) {
+		if h.value == c.e.Source && first.IsZero() {
+			first = h.at
+		}
+		both = both || !first.IsZero() && slices.Contains(k.Sources, h.value)
+	}
+	d = g.score(d, rule{kind: "key_misuse", owasp: apiAuth, top: Alert}, []Signal{
+		{"new_address", 0.50, 1, "this partner key was used from an address the partner has not used before"},
+		{"new_program", 0.35, b2f(!slices.Contains(k.Clients, c.e.Client)), "the calling program is new as well"},
+		{"new_api", 0.30, b2f(!slices.Contains(k.Routes, c.route)), "this partner has not used this API before"},
+		{"both_active", 0.55, b2f(both), "the partner kept calling from its usual address at the same time"}, g.risky(d)})
+	d.strict = true
+	return d
 }
 
 func (g *Engine) stuffing(d Decision, c call) Decision {
@@ -480,6 +514,9 @@ func (g *Engine) remember(c call, d Decision) {
 	good, m := c.e.Status >= 200 && c.e.Status < 300, &g.memory
 	m.sweep(c.at)
 	m.add("calls|"+c.route+"|"+c.actor, hit{at: c.at})
+	if c.e.Identity.Kind == "partner" {
+		m.add("places|"+c.e.Identity.ID, hit{at: c.at, value: c.e.Source})
+	}
 	if c.secret != "" && (good || c.e.Status >= 400 && c.e.Status < 500) {
 		for _, t := range c.targets() {
 			m.add("tries|"+c.family+"|"+c.e.Source, hit{at: c.at, value: t.id, bad: !good})

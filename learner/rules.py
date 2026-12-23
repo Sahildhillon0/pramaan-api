@@ -12,6 +12,7 @@ WINDOWS = {"300": 300, "3600": 3600, "86400": 86400, "604800": 604800}
 WRITES = ("POST", "PUT", "PATCH", "DELETE")
 SECRET = re.compile(r"password|passwd|pin|otp|code|token|secret|cvv|key", re.I)
 STAFF_SHARE = 0.05
+MIN_KEY, MIN_PLACE = 10, 3
 
 
 def route(e):
@@ -147,6 +148,23 @@ def crowds(rows, follows):
     return dict(sorted(out.items()))
 
 
+def keys(rows, moved=()):
+    seen = defaultdict(list)
+    for e in rows:
+        if e["identity"].get("kind") == "partner" and e["identity"]["verified"] and ok(e):
+            seen[e["identity"]["id"]].append(e)
+    out = {}
+    for who, calls in sorted(seen.items()):
+        places = Counter(e["source"] for e in calls)
+        usual = {s for s, n in places.items() if n >= MIN_PLACE}
+        # a partner without fixed addresses cannot be judged by address
+        if len(calls) < MIN_KEY or sum(places[s] for s in usual) / len(calls) < USUALLY:
+            continue
+        out[who] = {"requests": len(calls), "sources": sorted(usual | {m["source"] for m in moved if m["identity"] == who}),
+                    "clients": sorted({e["client"] for e in calls if e["source"] in usual}), "routes": sorted({route(e) for e in calls if e["source"] in usual})}
+    return out
+
+
 def contracts(rows, inventory, staff_roles):
     population, people, fields, records, count = defaultdict(set), defaultdict(lambda: defaultdict(set)), defaultdict(set), defaultdict(Counter), Counter()
     returned = defaultdict(set)
@@ -196,8 +214,8 @@ def providers(rows):
                 "fields": {f: sorted(c) for f, c in sorted(p["fields"].items())}} for k, p in sorted(out.items())}
 
 
-def build(events, outbound=(), inventory=None, staff_roles=(), approved=()):
+def build(events, outbound=(), inventory=None, staff_roles=(), approved=(), moved=()):
     rows = sorted(events, key=lambda e: (e["time"], e["request_id"]))
     follows = follow_ups(rows)
     return {"flows": lifecycles(rows, approved), "follow_ups": follows, "crowds": crowds(rows, follows), "volumes": volumes(rows), "secret_failures": secrets(rows),
-            "contracts": contracts(rows, inventory, staff_roles), "providers": providers(outbound)}
+            "contracts": contracts(rows, inventory, staff_roles), "providers": providers(outbound), "keys": keys(rows, moved)}

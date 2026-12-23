@@ -24,10 +24,11 @@ os.environ["PRAMAAN_RUN"] = "runs/s6"
 RUN = s2.RUN = ROOT / "runs/s6"
 RESULTS = ROOT / "eval/results"
 # each set has its own people, and the model is trained on their normal traffic
-SETS = {"dev": 1, "reserved": 2, "blind": 3, "limits": 4}
+SETS = {"dev": 1, "reserved": 2, "blind": 3, "limits": 4, "keys": 5}
 MODES = ("watch", "enforce", "strict")
 RATES = (300, 1000, 3000)
 CRASHES, CRASH_RATE = 3, 1000
+PARTNER = "GET /partner/settlements"
 UNSEEN = "a1aa08cd9acf01d8101e03da9c5d4bcd9776798d51bc18c6887500ab870ea674"
 
 
@@ -45,7 +46,7 @@ def score_set(lab, estate, vocab, name):
     write_json(out / "model.json", model)
     base = {"version": 1, "enforce": ["*"], "strict": [], "per_minute": 1, "step_up": estate["step_up"], "approved_rules": estate["approved_rules"]}
     write_json(out / "enforce.json", {"policy": base})
-    write_json(out / "strict.json", {"policy": {**base, "strict": s4.STRICT}})
+    write_json(out / "strict.json", {"policy": {**base, "strict": [*s4.STRICT, *([PARTNER] if name == "keys" else [])]}})
     use = lambda m: ("-model", out / "model.json", *(() if m == "watch" else ("-control", out / f"{m}.json")))
     together(*[lambda m=m: play(m, name, *use(m)) for m in MODES])
     extra = {}
@@ -160,10 +161,12 @@ def main():
     scores = dict(zip(SETS, together(*[lambda n=n: score_set(lab, estate, vocab, n) for n in SETS])))
     text = (ROOT / "lab/traffic/blind.go").read_text(encoding="utf-8")
     check("The unseen attacks have not been edited", hashlib.sha256(text.encode()).hexdigest() == UNSEEN)
-    dev, kept, unseen, limits = (scores[n] for n in SETS)
+    dev, kept, unseen, limits, keys = (scores[n] for n in SETS)
     check("Development attacks", dev["detected"] == dev["attacks"], f"{dev['detected']} of {dev['attacks']}")
     check("Reserved attacks, after one fix", kept["detected"] == kept["attacks"], f"{kept['detected']} of {kept['attacks']}, first score {first[1]['detected']} of {first[1]['attacks']}")
-    check("Unseen attacks, no fix since", unseen["detected"] >= first[2]["detected"], f"{unseen['detected']} of {unseen['attacks']}, first score {first[2]['detected']} of {first[2]['attacks']}")
+    check("First unseen set, after the partner key fix", unseen["detected"] >= first[2]["detected"], f"{unseen['detected']} of {unseen['attacks']}, first score {first[2]['detected']} of {first[2]['attacks']}")
+    check("Stolen partner keys", keys["detected"] == keys["attacks"] and keys["normal_disrupted"] == keys["normal_refused"]["enforce"] == 0,
+          f"{keys['detected']} of {keys['attacks']}, records read {keys['records_read']['watch']}, enforcing {keys['records_read']['enforce']}, strict {keys['records_read']['strict']}; strict also refuses {keys['normal_refused']['strict']} calls from a partner that moved")
     normal, hurt = (sum(scores[n][k] for n in ("dev", "reserved", "blind")) for k in ("normal_requests", "normal_disrupted"))
     check("Normal requests disrupted are at most 0.1%", hurt <= normal * 0.001 and all(max(scores[n]["normal_refused"].values()) == 0 for n in ("dev", "reserved", "blind")), f"{hurt} of {normal}")
     check("Every request has one decision", all(s["decisions"] == 1 for s in scores.values()))

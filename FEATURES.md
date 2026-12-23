@@ -236,7 +236,7 @@ Then link findings into multi-step incidents.
 **Not done**
 - Akto's attack detection was not compared, only its API discovery.
 - Baselines for each user and role were not built. The unseen attacks did not show a need for them.
-- The two failures found by the unseen attacks are open ([ISS-39](ISSUES.md#iss-39-records-with-no-known-owner-are-only-reported), [ISS-40](ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)). Fixing them needs a new unseen set to score fairly.
+- Records with no known owner are still only reported ([ISS-39](ISSUES.md#iss-39-records-with-no-known-owner-are-only-reported)). The missed partner key was fixed later ([ISS-40](ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)); a fair score for that fix needs a new unseen set.
 
 ## Problem statement traceability
 

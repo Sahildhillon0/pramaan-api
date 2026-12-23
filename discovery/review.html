@@ -85,8 +85,8 @@ function detail(f) {
     el('h2', {}, 'Your review'),
     el('textarea', { id: 'comment', rows: 2, maxLength: 300, value: f.comment, placeholder: 'Comment', ariaLabel: 'Comment' }),
     el('div', { className: 'bar' }, el('button', { onclick: () => review(f, 'confirmed') }, 'Real attack'), el('button', { onclick: () => review(f, 'dismissed') }, 'False alarm'),
-      f.kind === 'object_access' ? el('button', { onclick: () => review(f, 'allowed') }, 'Allow this access') : null, f.status !== 'open' ? el('button', { onclick: () => review(f, 'open') }, 'Reopen') : null),
-    f.kind === 'object_access' && el('div', { className: 'dim' }, 'Allowed access takes effect the next time the model is trained with these reviews.')].filter(n => n))
+      ['object_access', 'key_misuse'].includes(f.kind) ? el('button', { onclick: () => review(f, 'allowed') }, f.kind === 'key_misuse' ? 'Allow this address' : 'Allow this access') : null, f.status !== 'open' ? el('button', { onclick: () => review(f, 'open') }, 'Reopen') : null),
+    ['object_access', 'key_misuse'].includes(f.kind) && el('div', { className: 'dim' }, 'Allowed access takes effect the next time the model is trained with these reviews.')].filter(n => n))
   $('detail').showModal()
 }
 

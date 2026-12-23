@@ -7,7 +7,7 @@ python run_demo.py --pause=4    wait 4 seconds at each step, for talking over it
 python run_demo.py --keep       leave the dashboard open afterwards
 ```
 
-It needs Docker and Node.js. Each step checks its own result and stops the run with an error if something is wrong. **Backup:** [demo.webm](demo.webm) is a recording of the dashboard during the demo; it opens in any browser.
+It needs Docker and Node.js. Each step checks its own result and stops the run with an error if something is wrong. **Backup:** [demo.webm](demo.webm) is a recording of the dashboard during the demo; it opens in any browser. It was made before the stolen partner key was added to step 5.
 
 To follow along, open `http://127.0.0.1:8930` and sign in with a key from `.lab/access-keys.json`.
 
@@ -17,11 +17,11 @@ To follow along, open `http://127.0.0.1:8930` and sign in with a key from `.lab/
 | 2 | Dependency graph | This shows who calls each API and what it calls next. |
 | 3 | Twelve customers use the app | Normal use raises nothing. |
 | 4 | One customer reads nine accounts that belong to others | Every request is valid. Only ownership shows the attack. We start by watching only. |
-| 5 | Six other kinds of abuse | Leaked passwords, code flooding, coupons, a staff API, a hidden parameter and an unsafe third party. |
+| 5 | Seven other kinds of abuse | Leaked passwords, code flooding, coupons, a staff API, a hidden parameter, an unsafe third party and a stolen partner key. |
 | 6 | Community feed, contact, customer, account | Four valid calls, shown as one attack in order. |
 | 7 | Enforcement for one API | The attacker is blocked in under a second, keeps their own account, and twelve others notice nothing. |
 | 8 | Cancel, roll back, kill switch, audit | Every action has an end time and can be undone. Every change has a name and a reason. |
-| 9 | Evaluation page | 10 of 11 unseen attacks detected. Say what was missed, too. |
+| 9 | Evaluation page | 10 of 11 unseen attacks detected on the first score. The miss was a stolen partner key, which we fixed afterwards. |
 | 10 | Privacy search | We planted fake personal data and search every store for it. |
 
 ## Every requirement
@@ -48,4 +48,4 @@ To follow along, open `http://127.0.0.1:8930` and sign in with a key from `.lab/
 | Findings ranked by risk, with evidence | Steps 4 to 6 | None known |
 | Compare with Akto | Step 9 | Only API discovery was compared |
 | Never store tokens, secrets or personal data | Step 10 | None known |
-| **Missed attack** | Step 9 | A stolen partner key |
+| **Attack missed on the first score** | Step 5 | A stolen partner key now raises an alert; blocking it needs strict mode |

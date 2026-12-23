@@ -28,6 +28,8 @@ const (
 	firstLegacy   = 3
 	firstOrdinary = 9
 	firstScenario = 40
+	partnerIP     = "10.22.37.47"
+	partnerAgent  = "settlement-job/1.4"
 )
 
 type builder struct {
@@ -68,6 +70,8 @@ func Scripts(set string, users []*paisabank.User) ([]Script, error) {
 	case "estate":
 		b.dev()
 		b.estate()
+	case "keys":
+		b.keys()
 	case "limits":
 		b.limits()
 	case "blind":
@@ -106,7 +110,8 @@ func (b *builder) background() {
 			a.Do("POST", "/v1/auth/otp/verify", map[string]any{"phone": a.User.Phone, "otp": a.User.OTP})
 		})
 	}
-	b.add("settlement_partner", Background, 5*time.Minute, nil, "settlement-job/1.4", func(a *Actor) {
+	b.add("settlement_partner", Background, 5*time.Minute, nil, partnerAgent, func(a *Actor) {
+		a.IP = partnerIP
 		a.apiKey = paisabank.PartnerKey
 		for range 8 {
 			a.Get("/partner/settlements")
@@ -255,6 +260,15 @@ func (b *builder) train() {
 					a.Wait(4 * time.Minute)
 					a.Get("/v1/accounts/" + u.Accounts[0])
 				}
+			}
+		})
+	}
+	for day := range 3 {
+		b.add("settlement_partner", Background, time.Duration(day-3)*24*time.Hour, nil, partnerAgent, func(a *Actor) {
+			a.IP, a.apiKey = partnerIP, paisabank.PartnerKey
+			for range 8 {
+				a.Get("/partner/settlements")
+				a.Wait(time.Hour)
 			}
 		})
 	}

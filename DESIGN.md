@@ -278,6 +278,7 @@ The guard runs every detector and keeps the result with the highest risk.
 | Password or OTP guessing | Many failures in a row for one account, from any address | API2 Broken Authentication |
 | Excessive data exposure | Sensitive field never returned before, unusual record count | API3 Broken Object Property Level Authorization |
 | Heavy use | Requests far above normal in any of four time windows | API4 Unrestricted Resource Consumption |
+| Stolen partner key | Key used from an address where that partner has not worked before; stronger with a new program, a new API, or both places active at once | API2 Broken Authentication |
 | Functions above role | Verified role outside a staff-only contract | API5 Broken Function Level Authorization |
 | OTP flooding, coupon and checkout abuse | Many unfinished steps, skipped or repeated steps | API6 Unrestricted Access to Sensitive Business Flows |
 | Shadow or zombie use | Shown in the inventory; adds a small amount to every other detector | API9 Improper Inventory Management |
@@ -387,6 +388,7 @@ The guard picks the smallest scope that stops the behaviour.
 | Reading others' records | This user, this route, **only records without proof of ownership**. Their own records still work |
 | Other abuse by a signed-in user | This user, this route |
 | Password stuffing, or abuse without sign-in | This network address, old and new versions of this route |
+| Any abuse with a partner key | This key at this network address on this route, so the real partner keeps working |
 | Password or code guessing | This address and this target account. If the attempts come from many addresses, the target account is only slowed, never blocked, so the real owner is not locked out |
 
 A whole-route restriction can only be made by an administrator.

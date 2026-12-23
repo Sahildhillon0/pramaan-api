@@ -52,7 +52,7 @@ function Detail({ f, can, load, onClose }) {
   const review = status => call('PATCH', '/findings/' + f.id, { status, comment }).then(() => { load(); onClose() }, e => setProblem(e.message))
   return <Dialog title={f.title} onClose={onClose}>
     <p>{f.summary} {f.before_block == null ? 'It never reached the block level.' : `${f.before_block} requests succeeded before it reached the block level.`}</p>
-    <p className="dim">{f.owasp}. Highest risk {f.risk.toFixed(2)}, model {f.model}, {f.identity ? 'user' : 'source'} <Code>{f.identity || f.source}</Code></p>
+    <p className="dim">{f.owasp}. Highest risk {f.risk.toFixed(2)}, model {f.model}, {f.identity ? 'user' : 'source'} <Code>{f.identity || f.source}</Code>{f.kind === 'key_misuse' && <>, address <Code>{f.source}</Code></>}</p>
     <h2>Why it was flagged</h2><ul>{f.signals.map(s => <li key={s.name}>{s.text} (weight {s.weight}, strength {s.strength.toFixed(2)})</li>)}</ul>
     {f.learning && <p className="dim">Part of this is on an API with little history, where the strongest action is an alert.</p>}
     <h2>Priority</h2><ul><li>risk {f.risk.toFixed(2)}</li><li>sensitive data {f.impact.data.toFixed(2)}</li><li>public exposure {f.impact.exposure.toFixed(2)}</li><li>number of records {f.impact.spread.toFixed(2)}</li></ul>
@@ -65,7 +65,7 @@ function Detail({ f, can, load, onClose }) {
       <textarea rows={2} maxLength={300} value={comment} placeholder="Comment" aria-label="Comment" onChange={e => setComment(e.target.value)} />
       <div className="bar">
         <button onClick={() => review('confirmed')}>Real attack</button><button onClick={() => review('dismissed')}>False alarm</button>
-        {f.kind === 'object_access' && <button onClick={() => review('allowed')}>Allow this access</button>}
+        {['object_access', 'key_misuse'].includes(f.kind) && <button onClick={() => review('allowed')}>{f.kind === 'key_misuse' ? 'Allow this address' : 'Allow this access'}</button>}
         {f.kind === 'possible_release' && can('administrator') && <button onClick={() => setNot(true)}>Not a release</button>}
         {f.status !== 'open' && <button onClick={() => review('open')}>Reopen</button>}
         {f.identity && f.routes.length > 0 && <button onClick={() => setAsk(true)}>Exempt this user for 24 hours</button>}

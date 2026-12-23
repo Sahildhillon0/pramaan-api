@@ -285,3 +285,62 @@ func TestAttackSpreadOverManyAddresses(t *testing.T) {
 		s.do("", fmt.Sprintf("ip%d", n), "POST", "/otp/verify", 200, nil, append(phone, capture.Field{Path: "otp"}), nil)
 	}
 }
+
+func TestPartnerKeyFromANewAddress(t *testing.T) {
+	const api = "GET /partner/settlements"
+	setup := func() (*Enforcer, func(string, string, int) Decision) {
+		m := shop()
+		m.Keys = map[string]Key{"bank": {Requests: 24, Sources: []string{"office"}, Clients: []string{"job"}, Routes: []string{api}}}
+		m.Volumes[api] = map[string]Bounds{"300": {Median: 1, Max: 1}}
+		g, now := New(m), began
+		f := NewEnforcer(g)
+		return f, func(source, client string, seconds int) Decision {
+			now = now.Add(time.Duration(seconds) * time.Second)
+			e := &capture.Event{Time: now.Format(time.RFC3339Nano), Method: "GET", Path: "/partner/settlements", Source: source, Client: client, Status: 200,
+				Identity: capture.Identity{ID: "bank", Kind: "partner", Role: "partner", Verified: true}}
+			d, no := f.Apply(e, g.Decide(e))
+			if no != nil {
+				e.Refuse(no)
+			}
+			return g.Finish(e, d)
+		}
+	}
+	set := func(f *Enforcer, p Policy) {
+		if err := f.Set(Control{Policy: p}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, call := setup()
+	set(f, Policy{Version: 1, Enforce: []string{"*"}, PerMinute: 1})
+	if d := call("office", "job", 1); d.Action != Observe {
+		t.Fatalf("the partner was flagged: %+v", d)
+	}
+	if d := call("office", "job-2", 3600); d.Action != Observe {
+		t.Fatalf("a new version at the usual address was flagged: %+v", d)
+	}
+	first := call("thief", "curl", 60)
+	if first.Kind != "key_misuse" || first.Action != Alert || first.Refused {
+		t.Fatalf("stolen key: %+v", first)
+	}
+	call("office", "job", 60)
+	if d := call("thief", "curl", 60); d.Risk <= first.Risk || d.Action != Alert {
+		t.Fatalf("two places at once should raise the risk only: %+v", d)
+	}
+	refused := 0
+	for range 60 {
+		if d := call("thief", "curl", 1); d.Refused {
+			refused++
+		}
+	}
+	if d := call("office", "job", 1); refused == 0 || d.Refused || d.Action != Observe {
+		t.Fatalf("heavy use must be stopped at the thief's address only: %d refused, partner %+v", refused, d)
+	}
+	f, call = setup()
+	set(f, Policy{Version: 1, Enforce: []string{api}, Strict: []string{api}})
+	if d := call("thief", "job", 1); !d.Refused || d.Why != "strict" {
+		t.Fatalf("strict mode let a new address in: %+v", d)
+	}
+	if d := call("office", "job-2", 1); d.Refused {
+		t.Fatalf("strict mode refused the usual address: %+v", d)
+	}
+}

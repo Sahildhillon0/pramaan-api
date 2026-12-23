@@ -34,7 +34,7 @@ Everything here uses synthetic people in an app we wrote. It shows how the desig
 
 - The first reserved run was our mistake: the model had learned from other people whose account numbers overlap. It is shown because it happened.
 - The two reserved attacks that were missed each came from many network addresses, with one try per address. We then added detection for that. The reserved set now scores 3 of 3, but that is **no longer an unseen result**.
-- The unseen set was scored after that change. Nothing in the detector has been tuned since.
+- The unseen set was scored after that change. The detector was not changed before that score. One change followed, described under [After the evaluation](#after-the-evaluation-stolen-partner-keys).
 
 ## The unseen attacks one by one
 
@@ -54,12 +54,29 @@ Everything here uses synthetic people in an app we wrote. It shows how the desig
 
 ## Known failures
 
-1. **A stolen partner key is missed.** The thief behaves like the partner, and we do not compare where a key is used from ([ISS-40](../ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)).
+1. **A stolen partner key was missed**, because nothing compared where a key is used from. It now raises an alert, but is not blocked by default ([ISS-40](../ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)).
 2. **Records with no known owner are only reported.** If normal traffic never shows who owns an ID, the guard stops at an alert, so all 16 customer records were read ([ISS-39](../ISSUES.md#iss-39-records-with-no-known-owner-are-only-reported)).
 3. **A patient attacker keeps reading.** At one request a minute for six hours, 234 of 360 requests succeeded, reading all 26 records they asked for ([ISS-34](../ISSUES.md#iss-34-a-limited-attacker-can-still-read-slowly)).
 4. **People can share an address with an attacker.** 2 of 12 real sign-ins from an office were refused while someone tried stolen passwords from the same address. People already signed in were not affected ([ISS-35](../ISSUES.md#iss-35-blocking-an-address-can-affect-others-behind-it)).
 5. **Six accounts can imitate a release.** They were reported but not stopped until an administrator says it is not a release ([ISS-31](../ISSUES.md#iss-31-many-accounts-can-imitate-a-release)).
 6. **Attacks from many addresses are only reported**, because there is no single user or address to block.
+
+## After the evaluation: stolen partner keys
+
+The guard now learns the usual addresses of each partner key and raises an alert when it is used from a new one. We wrote these scenarios together with the fix, so they show that it works as designed, not how it handles surprises.
+
+| Attack or change | Alert | Records read: watching / enforcing / strict |
+|---|---|---|
+| Stolen key, different program | first request | 12 / 12 / 0 |
+| Stolen key, same program name as the partner | first request | 12 / 12 / 0 |
+| Stolen key, 90 fast requests | first request | 90 / 41 / 0 |
+| Partner updates its program | none | not an attack |
+| Partner moves its server, 2 cases | one finding each | not an attack; 0 of 16 calls refused, but all 16 in strict mode |
+
+- **Why it is not blocked by default:** at first, a partner that moves looks exactly like a thief. Wrongly cutting off a partner can stop payments, so an administrator chooses strict mode for each API.
+- **The real partner is not affected:** limits on a partner key now apply only at the address that caused them. Before, slowing a thief would have slowed the partner too.
+- **Our own gap:** the training traffic had no partner calls, so the model could not have learned this. It has them now. No other attack score changed.
+- The unseen set now scores 11 of 11. **That is not an unseen result.** The honest number stays 10 of 11.
 
 ## Speed, failure and several guards
 
@@ -67,12 +84,12 @@ The load tool, Envoy, guard and app shared one Windows laptop with 16 processors
 
 | Requests a second | Envoy alone p50 / p99 | With the guard p50 / p99 | Failed |
 |---|---|---|---|
-| 300 | 0.48 / 0.91 ms | 0.96 / 1.52 ms | 0 of 1,200 |
-| 1,000 | 0.34 / 0.59 ms | 0.93 / 1.74 ms | 0 of 4,000 |
-| 3,000 | 0.32 / 0.53 ms | 0.93 / 1.92 ms | 0 of 12,000 |
+| 300 | 0.46 / 0.76 ms | 0.96 / 1.53 ms | 0 of 1,200 |
+| 1,000 | 0.34 / 0.58 ms | 0.92 / 1.78 ms | 0 of 4,000 |
+| 3,000 | 0.31 / 0.50 ms | 0.92 / 1.83 ms | 0 of 12,000 |
 
 - **Log under load:** every request had one logged decision.
-- **Guard killed at 1,000 requests a second:** traffic continued. Between 7 and 21 decisions were lost in eleven tries.
+- **Guard killed at 1,000 requests a second:** traffic continued. Between 7 and 21 decisions were lost in fourteen tries.
 - **Two guards:** the same result as one guard when each user always reaches the same guard. With random routing, attackers read 44 records instead of 27 and 20 normal requests were refused, so routing by user is **required**.
 - **Database stopped:** the final rerun found that the control service could take over 10 seconds to say its database was down. Requests to the app were not affected. Waiting callers now share one failure instead of each trying again.
 - **Privacy:** no planted name, number, password or token was found in any output of any set.

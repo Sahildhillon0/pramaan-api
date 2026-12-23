@@ -142,7 +142,7 @@ def routes(inventory):
             for a in (inventory or {"apis": []})["apis"]}
 
 
-def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbound=(), approved=(), private=()):
+def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbound=(), approved=(), private=(), moved=()):
     skip = {d["request_id"] for d in decisions if d["risk"] >= SUSPICIOUS}
     trusted = [e for e in events if e["request_id"] not in skip]
     rows = sorted((e for e in trusted if e["identity"]["verified"] and 200 <= e["status"] < 300),
@@ -164,6 +164,6 @@ def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbo
         "staff": learn_staff(rows, edges, aliases, staff_roles),
         "edges": [{"identity": w, "type": t, "object": v, "kind": k, "confidence": c, "source": s} for (w, t, v), (k, c, s) in sorted(edges.items())],
     }
-    model |= rules.build(trusted, outbound, inventory, staff_roles, approved)
+    model |= rules.build(trusted, outbound, inventory, staff_roles, approved, moved)
     model["version"] = "m-" + hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()[:10]
     return model

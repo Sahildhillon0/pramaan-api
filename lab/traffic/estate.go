@@ -26,8 +26,8 @@ func (b *builder) estate() {
 			}
 		})
 	}
-	b.add("payout_partner", Background, at(505), nil, "settlement-job/1.4", func(a *Actor) {
-		a.apiKey = paisabank.PartnerKey
+	b.add("payout_partner", Background, at(505), nil, partnerAgent, func(a *Actor) {
+		a.IP, a.apiKey = partnerIP, paisabank.PartnerKey
 		for range 3 {
 			a.Get("/partner/v2/payouts")
 			a.Wait(time.Hour)

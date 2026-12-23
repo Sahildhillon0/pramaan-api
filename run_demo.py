@@ -86,6 +86,8 @@ def play(d):
     for _ in range(3):
         client.ask("GET", "/v2/kyc/status")
     d.see(found("unsafe_provider"), "an unsafe reply from a third party")
+    s4.http("GET", s4.APP + "/partner/settlements", partner=people["partner_key"][0], address="10.66.0.3")
+    d.see(found("key_misuse"), "a partner's key used from a new address")
 
     d.step("One attack made of valid calls, shown as one story")
     chain = person(45)
@@ -127,9 +129,9 @@ def play(d):
 
     d.step("What we measured, including what fails", "evaluation")
     results = d.desk("GET", "/evaluation")
-    fresh = results["latest"]["scores"]["blind"]
+    fresh = next(s for s in results["first"]["sets"] if s["name"] == "unseen")
     fast = results["latest"]["latency"][0]
-    d.see(True, f"unseen attacks: {fresh['detected']} of {fresh['attacks']} detected, {fresh['normal_disrupted']} of {fresh['normal_requests']} normal requests disrupted")
+    d.see(True, f"unseen attacks, first score: {fresh['detected']} of {fresh['attacks']} detected, {fresh['normal_disrupted']} of {fresh['normal_requests']} normal requests disrupted")
     d.see(True, f"added time at {fast['rate']} requests a second: {fast['with_guard']['p50_ms'] - fast['envoy_alone']['p50_ms']:.2f} ms at p50, {fast['with_guard']['p99_ms'] - fast['envoy_alone']['p99_ms']:.2f} ms at p99")
 
     d.step("Privacy: search every log and store for planted personal data", "evaluation")

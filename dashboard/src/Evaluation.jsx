@@ -1,7 +1,7 @@
 import { usePoll } from './api'
 import { Code, Table } from './ui'
 
-const SETS = { dev: 'Development', reserved: 'Reserved, after one fix', blind: 'Unseen, no fix since', limits: 'Known limits' }
+const SETS = { dev: 'Development', reserved: 'Reserved, after one fix', blind: 'First unseen set, after the key fix', keys: 'Stolen partner keys', limits: 'Known limits' }
 const share = (a, b) => `${a} of ${b}`
 
 export default function Evaluation() {
@@ -20,9 +20,9 @@ export default function Evaluation() {
     <ul className="dim">{first.sets.map(s => <li key={s.name}>{s.name}: {s.conditions}</li>)}</ul>
     <h2>Latest scores</h2>
     <Table heads={heads}>{Object.entries(SETS).map(([k, name]) => row(name, latest.scores[k]))}</Table>
-    <h2>Unseen attacks, one by one</h2>
+    <h2>Unseen attacks, one by one, first score</h2>
     <Table heads={['Attack', 'Detected', 'Seconds to alert', 'Read, watching', 'Enforcing', 'Strict']}>
-      {Object.entries(latest.scores.blind.by_attack).map(([n, a]) => <tr key={n}><td>{n.replaceAll('_', ' ')}</td><td className={a.detected ? undefined : 'zombie'}>{a.detected ? 'yes' : 'missed'}</td>
+      {Object.entries(first.sets.find(s => s.name === 'unseen').by_attack).map(([n, a]) => <tr key={n}><td>{n.replaceAll('_', ' ')}</td><td className={a.detected ? undefined : 'zombie'}>{a.detected ? 'yes' : 'missed'}</td>
         <td className="num">{a.seconds_to_alert ?? '-'}</td>{['watch', 'enforce', 'strict'].map(m => <td className="num" key={m}>{a.records_read[m]}</td>)}</tr>)}</Table>
     <h2>Time added to each request</h2>
     <Table heads={['Requests a second', 'Path', 'p50 ms', 'p95 ms', 'p99 ms', 'Failed']}>

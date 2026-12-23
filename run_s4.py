@@ -57,11 +57,13 @@ def dashboard():
             sys.exit(f"FAILED: npm {' '.join(args)}\n{r.stdout[-1500:]}{r.stderr[-1500:]}")
 
 
-def http(method, url, key="", body=None, address="10.60.0.1"):
+def http(method, url, key="", body=None, address="10.60.0.1", partner=""):
     number = str(uuid.uuid4())
     headers = {"X-Request-Id": number, "X-Forwarded-For": address, "User-Agent": "lab-client/1.0", "X-Pramaan": "1"}
     if key:
         headers["Authorization"] = f"Bearer {key}"
+    if partner:
+        headers["X-API-Key"] = partner
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, method=method, headers=headers, data=json.dumps(body).encode() if body is not None else None)

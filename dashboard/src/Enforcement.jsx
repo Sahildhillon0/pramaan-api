@@ -98,7 +98,7 @@ function Routes({ p, body, can, setAsk, send }) {
   }
   return <>
     <h2>APIs</h2>
-    <p className="dim">Check what each API would have done before you enforce it. Strict refuses the first request for a record that belongs to someone else.</p>
+    <p className="dim">Check what each API would have done before you enforce it. Strict refuses the first request for a record that belongs to someone else, and a partner key used from a new address.</p>
     <Table heads={['API', 'Requests', 'Would slow or challenge', 'Would block', 'People affected', 'Refused', 'Mode']} empty="No traffic yet.">
       {p.routes.map(r => <tr key={r.route}><td><Code>{r.route}</Code> <span className={r.label}>{r.label}</span></td><td className="num">{r.requests}</td><td className="num">{r.challenge + r.rate_limit}</td><td className="num">{r.block}</td><td className="num">{r.people}</td><td className="num">{r.refused}</td>
         <td>{can('administrator') ? <select aria-label={`Mode for ${r.route}`} value={mode(r.route)} onChange={e => setDraft({ ...draft, [r.route]: e.target.value })}><option value="watch">watch</option><option value="enforce">enforce</option><option value="strict">strict</option></select> : mode(r.route)}</td></tr>)}

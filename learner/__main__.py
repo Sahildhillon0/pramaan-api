@@ -12,13 +12,14 @@ def train(estate, run, reviewed=None):
     events, words = engine.read_events(Path(run) / "input")
     past = Path(run) / "output/decisions.jsonl"
     calls = Path(run) / "input/outbound.jsonl"
-    allowed = []
+    allowed, moved = [], []
     if reviewed:
         old = read_jsonl(Path(reviewed) / "output/decisions.jsonl")
-        allowed = findings.grants(findings.build(old, None, open_store(reviewed).reviews()))
+        found = findings.build(old, None, open_store(reviewed).reviews())
+        allowed, moved = findings.grants(found), findings.moved(found)
     return model.build(events, engine.build(estate, events, words), read_jsonl(past) if past.exists() else (),
                        allowed, estate.get("staff_roles", ()), read_jsonl(calls) if calls.exists() else (),
-                       estate.get("approved_rules", ()), estate.get("private_routes", ()))
+                       estate.get("approved_rules", ()), estate.get("private_routes", ()), moved)
 
 
 def main():

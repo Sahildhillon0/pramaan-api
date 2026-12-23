@@ -66,6 +66,30 @@ class Rules(unittest.TestCase):
         self.assertEqual((k["state"], k["sources"], len(k["conflicts"])), ("active", ["openapi", "traffic"], 1))
 
 
+class Keys(unittest.TestCase):
+    def calls(self, places):
+        rows = [event(n, "bank", "GET", "/partner/settlements", n) for n in range(len(places))]
+        for e, p in zip(rows, places):
+            e |= {"source": p, "client": "job"}
+            e["identity"] |= {"kind": "partner", "verified": True}
+        return rows
+
+    def test_usual_addresses_are_learned(self):
+        rows = self.calls(["a"] * 20 + ["odd"])
+        [k] = rules.keys(rows).values()
+        self.assertEqual((k["sources"], k["clients"], k["routes"]), (["a"], ["job"], ["GET /partner/settlements"]))
+
+    def test_no_rule_without_fixed_addresses_or_history(self):
+        self.assertEqual(rules.keys(self.calls([f"cloud{n}" for n in range(30)])), {})
+        self.assertEqual(rules.keys(self.calls(["a"] * 5)), {})
+
+    def test_an_allowed_address_is_learned(self):
+        [f] = findings.build([decision(1, "key_misuse", 0, "bank", source="new", action="alert")])
+        moved = findings.moved([{**f, "status": "allowed"}])
+        [k] = rules.keys(self.calls(["a"] * 20), moved).values()
+        self.assertEqual((k["sources"], findings.moved([f])), (["a", "new"], []))
+
+
 class Incidents(unittest.TestCase):
     def chain(self, rows):
         return findings.incidents(findings.build(rows))

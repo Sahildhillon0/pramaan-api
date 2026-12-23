@@ -186,6 +186,12 @@ func scopes(d Decision, family string) []Scope {
 		if d.unowned {
 			out = append(out, Scope{Identity: d.Identity, Route: d.Route, Unowned: true})
 		}
+		if d.Role == "partner" {
+			out = append(out, Scope{Identity: d.Identity, Source: d.Source, Route: d.Route})
+			if d.unowned {
+				out = append(out, Scope{Identity: d.Identity, Source: d.Source, Route: d.Route, Unowned: true})
+			}
+		}
 	}
 	for _, t := range d.targets {
 		out = append(out, Scope{Target: t, Family: family}, Scope{Source: d.Source, Target: t, Family: family})
@@ -202,6 +208,8 @@ func scopeFor(d Decision, family string) Scope {
 		return Scope{Target: d.Object, Family: family}
 	case d.Kind == "credential_stuffing" || d.Identity == "":
 		return Scope{Source: d.Source, Family: family}
+	case d.Role == "partner":
+		return Scope{Identity: d.Identity, Source: d.Source, Route: d.Route, Unowned: d.Kind == "object_access"}
 	default:
 		return Scope{Identity: d.Identity, Route: d.Route, Unowned: d.Kind == "object_access"}
 	}
