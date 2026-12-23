@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 (Foundation), S1 (Discovery core) and S2 (Ownership and BOLA) are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record, and detects BOLA attacks live behind Envoy. **It only watches**: nothing is blocked until S4, and OTP, coupon, credential and role abuse are not detected until S3. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 to S3 are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record and how the app is normally used, and detects nine types of abuse live behind Envoy. **It only watches**: nothing is blocked until S4. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -97,8 +97,9 @@ pramaan-api/
 
   run_s1.py       Runs every S1 check with one command
   run_s2.py       Runs every S2 check with one command (needs Docker)
+  run_s3.py       Runs every S3 check with one command (needs Docker)
   discovery/      Source connectors, matching, labels, inventory and findings pages
-  learner/        Learns ownership from traffic, groups decisions into findings
+  learner/        Learns ownership, flows and contracts; groups decisions into findings and incidents
   guard/          Go decision engine and its Envoy connection (S2)
   identity/       Checks token signatures
   cmd/guard/      Runs the guard; cmd/load/ measures its latency
@@ -111,13 +112,13 @@ pramaan-api/
 
 ## Getting started
 
-You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2 and crAPI also need Docker.
+You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2, S3 and crAPI also need Docker.
 
 ```text
 python run_s0.py
 ```
 
-This runs the tests, starts PaisaBank on this machine only, replays about 1,400 labelled requests, scores a simple rule-based detector, and searches every output file for leaked personal data. Results are saved in `runs/dev/`, with a readable summary in `report.md`.
+This runs the tests, starts PaisaBank on this machine only, replays about 1,600 labelled requests, scores a simple rule-based detector, and searches every output file for leaked personal data. Results are saved in `runs/dev/`, with a readable summary in `report.md`.
 
 PaisaBank is **deliberately vulnerable**. All its people and numbers are synthetic. Do not expose it to a network.
 
@@ -151,23 +152,43 @@ python -m discovery serve --run runs/s2/live       open the inventory and the fi
 
 The findings page explains each suspected attack, shows its timeline, and lets you mark it as a real attack, a false alarm or allowed access. To learn from allowed access, run `python -m learner --reviewed runs/s2/live`.
 
-| Measured on PaisaBank, through Envoy | Simple rules | PramaanAPI |
-|---|---|---|
-| BOLA scenarios detected | 1 of 5 | 5 of 5 |
-| All attack scenarios detected | 1 of 13 | 6 of 13 |
-| Normal requests that would be disrupted | 0 of 1,153 | 0 of 1,153 |
-| Normal requests that raised an alert | 0 | 0 |
-
-- **Records read before the block level:** 2 in four of the BOLA scenarios. The slow attack using IDs from the community feed raises alerts but never reaches block, so all 10 records are read.
-- **Not detected yet:** the other 7 scenarios are OTP, coupon, payment, credential, role and search abuse, planned for S3.
+- **BOLA:** all 5 single-attack BOLA scenarios are detected. In four of them, 2 records are read before the block level. The slow attack using IDs from the community feed reaches rate-limit but never block, so all 10 records could still be read.
 - **crAPI:** all 3 requests using vehicle IDs taken from the feed were flagged, starting with the first. None of 173 normal requests raised an alert.
 
-| Latency at 300 requests a second | p50 | p95 | p99 |
+| Latency at 300 requests a second, all S3 detectors on | p50 | p95 | p99 |
 |---|---|---|---|
-| Envoy alone | 0.45 ms | 0.64 ms | 0.84 ms |
-| Envoy with the guard | 0.92 ms | 1.17 ms | 1.55 ms |
+| Envoy alone | 0.43 ms | 0.63 ms | 0.85 ms |
+| Envoy with the guard | 0.93 ms | 1.15 ms | 1.58 ms |
 
 Latency was measured with 4,500 requests on each path. The load tool, Envoy, guard and app all ran on one laptop with small responses, so treat it as a first reading. PaisaBank is our own app and its users are synthetic; these scores say nothing about real-world accuracy.
+
+### Flows, contracts and incidents (S3)
+
+```text
+python run_s3.py                                   check every attack type live behind Envoy
+python -m discovery serve --run runs/s3/live       open the inventory, incidents and findings
+```
+
+It needs Docker. The findings page now starts with attacks that have several steps, shown in order. The contracts learned for each API are saved in `runs/s3/contracts.json`.
+
+| Attack type | Attacks detected | Strongest action | Normal twin that is left alone |
+|---|---|---|---|
+| Reading others' records | 6 of 6 | block | Shared statement, feed reader, support work |
+| Password stuffing | 2 of 2 | block | Many people signing in from one office |
+| OTP guessing | 1 of 1 | block | A mistyped code |
+| OTP flooding | 1 of 1 | rate-limit | Asking for a code again |
+| Coupon stacking, skipped payment | 2 of 2 | rate-limit, alert | One coupon, normal payment |
+| Staff API used by a customer | 2 of 2 | block | Real admin and support work |
+| Heavy use | 1 of 1 | block | App refreshing often |
+| Extra personal data in a response | 1 of 1 | alert | New harmless fields |
+| Unsafe reply from a third party | 1 of 1 | alert | Provider adds a harmless field |
+
+Together that is **17 of 17** attack scenarios, against **2 of 17** for simple rules. Of 1,215 normal requests, none would be disrupted and 25 raised an alert: 24 from a simulated new release, shown as one finding, and 1 from a shared statement.
+
+**Read these scores with care**
+- The detectors were built while looking at these same scenarios, in an app we wrote. The reserved attacks have not been scored yet; that happens in S6 ([ISS-33](ISSUES.md#iss-33-attack-scores-come-from-scenarios-we-built-with)).
+- With half the users missing from training, 14 of 17 are detected. Admin abuse, customer search abuse and coupon stacking are missed, because too little normal traffic was left to learn from ([ISS-32](ISSUES.md#iss-32-rare-behaviour-is-not-learned)).
+- Two settings were made by hand in `lab/estates/paisabank.json`: the coupon rule is approved, and the profile contact route is marked private.
 
 ### crAPI behind Envoy
 
@@ -181,12 +202,12 @@ It starts OWASP crAPI behind Envoy at `http://127.0.0.1:8900`, without the guard
 
 To stop it, run `docker compose stop` in `lab/crapi`.
 
-### Attack detection so far: simple rules, not PramaanAPI
+### The baseline: simple rules, not PramaanAPI
 
-| Measure | Simple-rules baseline on the dev set |
+| Measure | Simple rules on the dev set |
 |---|---|
-| Attack scenarios detected | 1 of 13 |
-| Benign requests disrupted | 0 of 1,153 |
+| Attack scenarios detected | 2 of 17 |
+| Benign requests disrupted | 0 of 1,215 |
 | Hidden shadow APIs found | 6 of 6, but only 54.5% of its shadow labels were right |
 | Hidden zombie APIs identified | 0 of 5 |
 

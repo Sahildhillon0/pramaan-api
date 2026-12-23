@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -35,10 +36,15 @@ func main() {
 	model := flag.String("model", "", "ownership model; when set, decisions are written too")
 	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
 	through := flag.String("through", "", "send the traffic to this gateway instead of the built-in one")
+	egress := flag.String("egress", "", "gateway for calls to the KYC provider, used with -serve")
+	supply := flag.String("provider", "", "only run the mock KYC provider on this address")
 	shared := flag.String("shared-key", "", "token key file, needed with -serve")
 	flag.Parse()
 	if *serve != "" {
-		log.Fatal("lab: ", serveApp(*serve, *shared))
+		log.Fatal("lab: ", serveApp(*serve, *shared, *egress))
+	}
+	if *supply != "" {
+		log.Fatal("lab: ", http.ListenAndServe(*supply, provider(paisabank.Seed(traffic.UserCount, 1), "dev")))
 	}
 	if *through != "" {
 		if err := replay(*set, *out, *through); err != nil {
@@ -97,7 +103,8 @@ func run(set, out, private, vocab, model string, leak bool) error {
 	if _, err := rand.Read(signing); err != nil {
 		return err
 	}
-	app := httptest.NewServer(paisabank.New(users, signing).Mux)
+	bank := paisabank.New(users, signing)
+	app := httptest.NewServer(bank.Mux)
 	defer app.Close()
 	target, err := url.Parse(app.URL)
 	if err != nil {
@@ -105,13 +112,29 @@ func run(set, out, private, vocab, model string, leak bool) error {
 	}
 	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: identity.Shared(signing), Host: "api.paisabank.local",
 		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, Vocabulary: known, Words: words, LeakForTest: leak}
+	outFile, err := os.Create(filepath.Join(out, "input", "outbound.jsonl"))
+	if err != nil {
+		return err
+	}
+	defer outFile.Close()
+	outside := &capture.Recorder{Pseudonyms: pseudonyms, Host: "kyc.provider.lab", Out: outFile, Vocabulary: known, Outbound: true}
 	if model != "" {
-		done, err := attach(recorder, model, out)
+		m, err := guard.LoadModel(model)
 		if err != nil {
 			return err
 		}
-		defer done()
+		engine := guard.New(m)
+		for r, name := range map[*capture.Recorder]string{recorder: "decisions.jsonl", outside: "outbound.jsonl"} {
+			done, err := attach(engine, r, filepath.Join(out, "output", name))
+			if err != nil {
+				return err
+			}
+			defer done()
+		}
 	}
+	egress := httptest.NewServer(outside.Wrap(provider(users, set)))
+	defer egress.Close()
+	bank.Egress = egress.URL
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
 	gateway := httptest.NewServer(recorder.Wrap(proxy))
 	defer gateway.Close()
@@ -122,7 +145,7 @@ func run(set, out, private, vocab, model string, leak bool) error {
 	if err != nil {
 		return err
 	}
-	if err := recorder.Err(); err != nil {
+	if err := errors.Join(recorder.Err(), outside.Err()); err != nil {
 		return err
 	}
 	if err := buffer.Flush(); err != nil {
@@ -136,12 +159,14 @@ func run(set, out, private, vocab, model string, leak bool) error {
 	return nil
 }
 
-func serveApp(address, shared string) error {
+func serveApp(address, shared, egress string) error {
 	key, err := os.ReadFile(shared)
 	if err != nil {
 		return err
 	}
-	return http.ListenAndServe(address, paisabank.New(paisabank.Seed(traffic.UserCount, 1), key).Mux)
+	bank := paisabank.New(paisabank.Seed(traffic.UserCount, 1), key)
+	bank.Egress = egress
+	return http.ListenAndServe(address, bank.Mux)
 }
 
 func replay(set, out, gateway string) error {
@@ -160,29 +185,31 @@ func replay(set, out, gateway string) error {
 	return writeLabels(filepath.Join(out, "labels", "labels.jsonl"), labels)
 }
 
-func attach(recorder *capture.Recorder, model, out string) (func(), error) {
-	m, err := guard.LoadModel(model)
+func attach(engine *guard.Engine, recorder *capture.Recorder, path string) (func(), error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, err
+	}
+	file, err := os.Create(path)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(filepath.Join(out, "output"), 0o755); err != nil {
-		return nil, err
-	}
-	file, err := os.Create(filepath.Join(out, "output", "decisions.jsonl"))
-	if err != nil {
-		return nil, err
-	}
-	engine, encoder := guard.New(m), json.NewEncoder(file)
-	var d guard.Decision
-	recorder.Before = func(e *capture.Event) { d = engine.Decide(e) }
-	recorder.After = func(e *capture.Event) {
-		engine.Learn(e, d)
-		d.Status = e.Status
-		if err := encoder.Encode(d); err != nil {
-			log.Fatal("lab: ", err)
+	encoder := json.NewEncoder(file)
+	recorder.Judge = func(e *capture.Event) func() {
+		d := engine.Decide(e)
+		return func() {
+			if err := encoder.Encode(engine.Finish(e, d)); err != nil {
+				log.Fatal("lab: ", err)
+			}
 		}
 	}
 	return func() { _ = file.Close() }, nil
+}
+
+func provider(users []*paisabank.User, set string) http.Handler {
+	if set != "dev" {
+		return paisabank.Provider("", "")
+	}
+	return paisabank.Provider(users[traffic.Poisoned].CustomerID, users[traffic.Extended].CustomerID)
 }
 
 func writeLabels(path string, labels []traffic.Label) error {

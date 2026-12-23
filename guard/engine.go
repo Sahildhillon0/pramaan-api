@@ -42,6 +42,7 @@ type Edge struct {
 	Kind       string  `json:"kind"`
 	Confidence float64 `json:"confidence"`
 	Source     string  `json:"source"`
+	at         string
 }
 
 type Slot struct {
@@ -61,7 +62,14 @@ type Model struct {
 	Aliases map[string]string `json:"aliases"`
 	Routes  map[string]Route  `json:"routes"`
 	Staff   map[string]int    `json:"staff"`
-	Edges   []Edge            `json:"edges"`
+
+	Flows          map[string]map[string]Step   `json:"flows"`
+	FollowUps      map[string]FollowUp          `json:"follow_ups"`
+	Volumes        map[string]map[string]Bounds `json:"volumes"`
+	SecretFailures map[string]int               `json:"secret_failures"`
+	Contracts      map[string]Contract          `json:"contracts"`
+	Providers      map[string]Provider          `json:"providers"`
+	Edges          []Edge                       `json:"edges"`
 }
 
 type Signal struct {
@@ -75,6 +83,11 @@ type Decision struct {
 	RequestID string   `json:"request_id"`
 	Time      string   `json:"time"`
 	Identity  string   `json:"identity"`
+	Source    string   `json:"source"`
+	Kind      string   `json:"kind,omitempty"`
+	Direction string   `json:"direction,omitempty"`
+	Seen      string   `json:"id_seen_in,omitempty"`
+	SeenAt    string   `json:"id_seen_at,omitempty"`
 	Role      string   `json:"role,omitempty"`
 	Route     string   `json:"route"`
 	Label     string   `json:"label,omitempty"`
@@ -107,6 +120,7 @@ type Engine struct {
 	model  Model
 	people map[string]*person
 	owners map[object]map[string]float64
+	memory memory
 }
 
 func LoadModel(path string) (Model, error) {
@@ -128,7 +142,7 @@ func LoadModel(path string) (Model, error) {
 }
 
 func New(m Model) *Engine {
-	g := &Engine{model: m, people: map[string]*person{}, owners: map[object]map[string]float64{}}
+	g := &Engine{model: m, people: map[string]*person{}, owners: map[object]map[string]float64{}, memory: newMemory()}
 	for _, e := range m.Edges {
 		g.add(e)
 	}
@@ -206,16 +220,24 @@ func (g *Engine) Decide(e *capture.Event) Decision {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	route := e.Method + " " + Shape(e.Path)
-	d := Decision{RequestID: e.RequestID, Time: e.Time, Identity: e.Identity.ID, Role: e.Identity.Role, Route: route,
+	d := Decision{RequestID: e.RequestID, Time: e.Time, Identity: e.Identity.ID, Source: e.Source, Direction: e.Direction, Role: e.Identity.Role, Route: route,
 		Label: g.model.Routes[route].Label, Action: Observe, Applied: Observe, Model: g.model.Version}
 	at, err := time.Parse(time.RFC3339Nano, e.Time)
-	if !e.Identity.Verified || err != nil {
+	if e.Direction == "outbound" || err != nil {
 		return d
 	}
-	p := g.person(e.Identity.ID)
-	for _, u := range g.uses(e) {
-		if c := g.judge(d, p, u, e, at); c.Risk > d.Risk {
-			d = c
+	plain, c := d, g.read(e, at)
+	if e.Identity.Verified {
+		p := g.person(e.Identity.ID)
+		for _, u := range c.uses {
+			if n := g.judge(plain, p, u, e, at); n.Risk > d.Risk {
+				d = n
+			}
+		}
+	}
+	for _, n := range g.abuse(plain, c) {
+		if worse(n, d) {
+			d = n
 		}
 	}
 	return d
@@ -322,8 +344,42 @@ func (g *Engine) judge(d Decision, p *person, u use, e *capture.Event, at time.T
 		d.Signals = signals
 	}
 	if d.Action != Observe {
-		d.OWASP = "API1:2023 Broken Object Level Authorization"
+		d.Kind, d.OWASP = "object_access", apiObject
 	}
+	if seen {
+		d.Seen, d.SeenAt = edge.Source, edge.at
+	}
+	return d
+}
+
+func worse(a, b Decision) bool {
+	if level(a.Action) != level(b.Action) {
+		return level(a.Action) > level(b.Action)
+	}
+	return a.Risk > b.Risk
+}
+
+// looks at the response, then learns from it if nothing was wrong
+func (g *Engine) Finish(e *capture.Event, d Decision) Decision {
+	d.Status = e.Status
+	at, err := time.Parse(time.RFC3339Nano, e.Time)
+	if err != nil {
+		return d
+	}
+	g.mu.Lock()
+	c, plain := g.read(e, at), d
+	plain.Kind, plain.Risk, plain.Signals, plain.OWASP, plain.Action = "", 0, nil, "", Observe
+	if e.Direction == "outbound" {
+		d = g.provider(plain, c)
+		g.mu.Unlock()
+		return d
+	}
+	g.remember(c, d)
+	if n := g.exposure(plain, c); worse(n, d) {
+		d = n
+	}
+	g.mu.Unlock()
+	g.Learn(e, d)
 	return d
 }
 
@@ -368,7 +424,7 @@ func (g *Engine) Learn(e *capture.Event, d Decision) {
 		}
 		for _, v := range f.Values {
 			if !echoed[v] {
-				g.add(Edge{e.Identity.ID, noun, v, kind, confidence, field})
+				g.add(Edge{e.Identity.ID, noun, v, kind, confidence, field, e.Time})
 			}
 		}
 	}

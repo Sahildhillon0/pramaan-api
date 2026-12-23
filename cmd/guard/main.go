@@ -102,8 +102,8 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
-	var files [3]*os.File
-	for i, name := range []string{"input/events.jsonl", "input/words.jsonl", "output/decisions.jsonl"} {
+	var files [5]*os.File
+	for i, name := range []string{"input/events.jsonl", "input/words.jsonl", "output/decisions.jsonl", "input/outbound.jsonl", "output/outbound.jsonl"} {
 		path := filepath.Join(o.out, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
@@ -115,6 +115,9 @@ func run(o options) error {
 	}
 	events := bufio.NewWriter(files[0])
 	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: tokens, Partners: partners, Host: o.host, Out: events, Vocabulary: known, Words: files[1]}
+	calls := bufio.NewWriter(files[3])
+	outside := &capture.Recorder{Pseudonyms: pseudonyms, Out: calls, Vocabulary: known, Outbound: true}
+	outbound := envoy.NewLog(o.queue, outside, files[4], calls.Flush)
 	decisions := envoy.NewLog(o.queue, recorder, files[2], events.Flush)
 
 	listener, err := net.Listen("tcp", o.listen)
@@ -122,7 +125,8 @@ func run(o options) error {
 		return err
 	}
 	server := grpc.NewServer()
-	proc.RegisterExternalProcessorServer(server, &envoy.Server{Recorder: recorder, Engine: guard.New(model), Log: decisions, LabTime: o.labTime, Hops: o.hops})
+	proc.RegisterExternalProcessorServer(server, &envoy.Server{In: envoy.Lane{Recorder: recorder, Log: decisions}, Out: envoy.Lane{Recorder: outside, Log: outbound},
+		Engine: guard.New(model), LabTime: o.labTime, Hops: o.hops})
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
@@ -132,6 +136,7 @@ func run(o options) error {
 	log.Printf("guard: observing on %s with model %s", o.listen, model.Version)
 	err = server.Serve(listener)
 	decisions.Close()
-	log.Printf("guard: wrote %d decisions, lost %d", decisions.Written.Load(), decisions.Lost.Load())
+	outbound.Close()
+	log.Printf("guard: wrote %d decisions, lost %d", decisions.Written.Load()+outbound.Written.Load(), decisions.Lost.Load()+outbound.Lost.Load())
 	return err
 }

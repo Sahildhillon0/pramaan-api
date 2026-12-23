@@ -108,24 +108,15 @@ def crapi():
             "leaked": [v for v in planted if v in text] or bool(leakscan.JWT.search(text))}
 
 
-def main():
-    began = time.monotonic()
-    os.chdir(ROOT)
-    go, failures = find_go(), []
+def prepare(go, folder, *more):
     linux = {**os.environ, "GOOS": "linux", "CGO_ENABLED": "0"}
-
-    def check(name, ok, detail=""):
-        print(f"  [{'pass' if ok else 'FAIL'}] {name}{': ' + detail if detail else ''}", flush=True)
-        if not ok:
-            failures.append(name)
-
     if subprocess.run(["docker", "info"], capture_output=True).returncode:
         sys.exit("Docker is not running. Start Docker Desktop and try again.")
     PRIVATE.mkdir(exist_ok=True)
     signing = PRIVATE / "signing.key"
     if not signing.exists():
         signing.write_bytes(secrets.token_bytes(32))
-    docker("lab/gateway", "--profile", "load", "down", "-t", "3")
+    docker(folder, "--profile", "load", "down", "-t", "3")
     shutil.rmtree(RUN, ignore_errors=True)
     lab = BIN / ("lab.exe" if os.name == "nt" else "lab-host")
 
@@ -135,16 +126,34 @@ def main():
             sys.exit(r.stderr)
 
     BIN.mkdir(parents=True, exist_ok=True)
-    print("Tests")
     together(lambda: call(go, "vet", "./..."), lambda: call(go, "test", "./..."), cross, lambda: call(go, "build", "-o", lab, "./cmd/lab"),
-             *[lambda s=s: call(sys.executable, "-m", "unittest", "discover", "-s", f"{s}/tests", "-t", ".") for s in ("eval", "discovery", "learner")])
+             *[lambda s=s: call(sys.executable, "-m", "unittest", "discover", "-s", f"{s}/tests", "-t", ".") for s in ("eval", "discovery", "learner")], *more)
+    return lab
+
+
+def partner_keys():
+    keys = json.loads((PRIVATE / "planted-dev.json").read_text(encoding="utf-8"))["partner_key"]
+    write_json(PRIVATE / "partners.json", {k: "settlement-partner" for k in keys})
+
+
+def main():
+    began = time.monotonic()
+    os.chdir(ROOT)
+    go, failures = find_go(), []
+
+    def check(name, ok, detail=""):
+        print(f"  [{'pass' if ok else 'FAIL'}] {name}{': ' + detail if detail else ''}", flush=True)
+        if not ok:
+            failures.append(name)
+
+    print("Tests")
+    lab = prepare(go, "lab/gateway")
     check("Go and Python tests", True)
 
     print("Exit gate")
     estate = engine.load_estate("lab/estates/paisabank.json")
     model = paisabank(lab, estate)
-    keys = json.loads((PRIVATE / "planted-dev.json").read_text(encoding="utf-8"))["partner_key"]
-    write_json(PRIVATE / "partners.json", {k: "settlement-partner" for k in keys})
+    partner_keys()
     docker("lab/gateway", "up", "-d")
     wait_guard("lab/gateway", GATEWAY + "/v2/products", RUN / "live")
     speed = json.loads(docker("lab/gateway", "run", "--rm", "load").strip().splitlines()[-1])

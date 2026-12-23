@@ -24,7 +24,7 @@ func start(t *testing.T, queue int) (*Server, *bytes.Buffer) {
 	var events, decisions bytes.Buffer
 	buffered := bufio.NewWriter(&events)
 	recorder := &capture.Recorder{Pseudonyms: p, Out: buffered}
-	return &Server{Recorder: recorder, Engine: guard.New(guard.Model{Version: "test"}), Log: NewLog(queue, recorder, &decisions, buffered.Flush)}, &decisions
+	return &Server{In: Lane{recorder, NewLog(queue, recorder, &decisions, buffered.Flush)}, Engine: guard.New(guard.Model{Version: "test"})}, &decisions
 }
 
 func head(end bool, pairs ...string) *proc.HttpHeaders {
@@ -37,7 +37,7 @@ func head(end bool, pairs ...string) *proc.HttpHeaders {
 
 func TestExchange(t *testing.T) {
 	s, decisions := start(t, 10)
-	x := &exchange{s: s}
+	x := &exchange{s: s, lane: s.In}
 	out := x.handle(&proc.ProcessingRequest{Request: &proc.ProcessingRequest_RequestHeaders{RequestHeaders: head(false,
 		":method", "POST", ":path", "/v2/transfers?note=x", ":authority", "bank", "x-request-id", "r1", "content-type", "application/json", "x-forwarded-for", "10.0.0.1, 10.0.0.2")}})
 	if out.ModeOverride.GetRequestBodyMode() != mode.ProcessingMode_BUFFERED_PARTIAL {
@@ -53,7 +53,7 @@ func TestExchange(t *testing.T) {
 	}
 	x.handle(&proc.ProcessingRequest{Request: &proc.ProcessingRequest_ResponseBody{ResponseBody: &proc.HttpBody{Body: []byte(`{"transferId":"9`), EndOfStream: false}}})
 	x.finish(nil, false)
-	s.Log.Close()
+	s.In.Log.Close()
 	if !x.event.Truncated || x.event.Status != 201 || len(x.event.RequestFields) != 1 {
 		t.Errorf("event %+v", x.event)
 	}
@@ -64,10 +64,10 @@ func TestExchange(t *testing.T) {
 
 func TestAbandonedRequestIsStillLogged(t *testing.T) {
 	s, decisions := start(t, 10)
-	x := &exchange{s: s}
+	x := &exchange{s: s, lane: s.In}
 	x.handle(&proc.ProcessingRequest{Request: &proc.ProcessingRequest_RequestHeaders{RequestHeaders: head(false, ":method", "POST", ":path", "/a", "content-type", "application/json")}})
 	x.finish(nil, false)
-	s.Log.Close()
+	s.In.Log.Close()
 	if strings.Count(decisions.String(), "\n") != 1 {
 		t.Error("no decision for an abandoned request")
 	}
@@ -79,9 +79,9 @@ func (d slowDisk) Write(p []byte) (int, error) { <-d.release; return len(p), nil
 
 func TestFullQueueCountsLosses(t *testing.T) {
 	s, _ := start(t, 1)
-	s.Log.Close()
+	s.In.Log.Close()
 	disk := slowDisk{make(chan struct{})}
-	l := NewLog(4, s.Recorder, disk, func() error { return nil })
+	l := NewLog(4, s.In.Recorder, disk, func() error { return nil })
 	for range 5000 {
 		l.Add(&capture.Event{}, guard.Decision{RequestID: strings.Repeat("x", 100)})
 	}
@@ -94,9 +94,9 @@ func TestFullQueueCountsLosses(t *testing.T) {
 
 func TestRequestIDsAreNotTrusted(t *testing.T) {
 	s, _ := start(t, 10)
-	defer s.Log.Close()
+	defer s.In.Log.Close()
 	for id, kept := range map[string]bool{"bd8da9e2-b9be-4c11-b8c9-b082774019df": true, "asha@example.com": false, "9876543210": false, "": false} {
-		if got := s.Recorder.SafeID(id, false); (got == id) != kept {
+		if got := s.In.Recorder.SafeID(id, false); (got == id) != kept {
 			t.Errorf("%q became %q", id, got)
 		}
 	}

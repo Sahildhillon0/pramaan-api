@@ -25,6 +25,7 @@ A record of important choices, why they were made and what they cost.
 | [D-17](#d-17-sqlite-and-a-plain-page-for-s1) | SQLite and a plain page for S1 | Proposed | S2 |
 | [D-18](#d-18-hide-unknown-path-words) | Hide unknown path words | Proposed | S2 |
 | [D-19](#d-19-one-guard-in-memory-until-s4) | One guard, in memory, until S4 | Proposed | S4 |
+| [D-20](#d-20-learn-the-rules-then-let-a-person-approve-them) | Learn the rules, then let a person approve them | Proposed | S4 |
 
 ---
 
@@ -196,3 +197,13 @@ A record of important choices, why they were made and what they cost.
 **Decision.** The guard loads a model file when it starts, keeps recent activity in memory and writes decisions to a file. PostgreSQL, Redis and React wait until S4, when actions, overrides and rollback need shared, lasting state.
 
 **Consequences.** S2 is simpler and quicker to test. Restarting the guard forgets the last 24 hours of activity, and a new model needs a restart. Neither is acceptable once the guard enforces, so both are part of S4.
+
+## D-20: Learn the rules, then let a person approve them
+
+**Context.** Coupon, checkout and OTP abuse depend on how each business works. Rules written by hand for PaisaBank would score well there and be useless on another estate.
+
+**Decision.** The guard contains no route names. The learner finds order rules, one-time steps, staff-only APIs and usual response shapes from traffic. A learned order rule stops at `alert` until a person approves it in the estate file.
+
+**Alternatives.** Hand-written rules per app are quicker and more exact but do not transfer. A machine-learned sequence model might catch more, but it is harder to explain and needs more data than we have.
+
+**Consequences.** The same detectors can run on another application. A rule exists only if enough normal traffic showed it, so rarely used features and staff APIs may get none ([ISS-32](ISSUES.md#iss-32-rare-behaviour-is-not-learned)). Skipping payment stays at `alert` until its rule is approved.

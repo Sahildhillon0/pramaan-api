@@ -15,5 +15,11 @@
   "staff_roles": [
     "support",
     "admin"
+  ],
+  "approved_rules": [
+    "POST /internal/coupon/apply"
+  ],
+  "private_routes": [
+    "GET /v2/profiles/{}/contact"
   ]
 }

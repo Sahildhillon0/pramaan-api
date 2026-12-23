@@ -108,7 +108,7 @@ def label(apis, estate):
             "lifecycle": lifecycle, "audience": audience, "direction": "inbound",
             "reasons": reasons + retired, "confidence": {1: 0.6, 2: 0.8}.get(len(sources), 0.95),
             "owner": _owner(a, estate.get("owners", {})),
-            "auth": {"declared": declared, "observed": observed},
+            "promised_fields": sorted(promised), "auth": {"declared": declared, "observed": observed},
             "exposure": "seen at the public gateway" if in_use else "unknown",
             "sensitive_types": types, "sensitive": traffic["sensitive"] if traffic else [],
             "findings": findings, "traffic": {k: v for k, v in traffic.items() if k != "sensitive"} if traffic else None,
@@ -117,3 +117,20 @@ def label(apis, estate):
                          for e in a["evidence"]],
         })
     return sorted(out, key=lambda x: (-x["risk"], x["path"], x["method"]))
+
+
+def label_outbound(rows):
+    out = []
+    for r in sorted(rows, key=lambda r: (r["host"], r["path"], r["method"])):
+        seen = _merge_traffic([r])
+        types = sorted({s["type"] for s in seen["sensitive"]}, key=lambda t: -DATA_RISK[t])
+        out.append({
+            "id": f"{r['method']} {r['host']}{r['path']}", "method": r["method"], "path": r["host"] + r["path"], "label": "outbound",
+            "lifecycle": "outbound", "audience": "unknown", "direction": "outbound",
+            "reasons": [f"our service called {r['host']} {r['requests']} times"], "confidence": 0.8, "owner": "unassigned",
+            "promised_fields": [], "auth": {"declared": "unknown", "observed": []}, "exposure": "called through the outbound gateway",
+            "sensitive_types": types, "sensitive": seen["sensitive"], "findings": [], "traffic": {k: v for k, v in seen.items() if k != "sensitive"},
+            "risk": round(0.5 * LABEL_RISK["outbound"] + 0.35 * max((DATA_RISK[t] for t in types), default=0.0), 2),
+            "evidence": [{"id": f"traffic:{r['host']}{r['path']}", "source": "traffic", "path": r["path"], "location": r["location"], "score": 1}],
+        })
+    return out

@@ -63,7 +63,7 @@ flowchart TB
 
 | Component | Responsibility | Must not | Stage |
 |---|---|---|---|
-| **Envoy** | Route traffic, call the guard, apply its answer | Contain detection logic | S0 pass-through, S2 with guard |
+| **Envoy** | Route traffic, call the guard, apply its answer | Contain detection logic | S0 pass-through, S2 with guard, S3 outbound |
 | **Guard** (Go) | Resolve identity and route, extract object IDs, pseudonymise, score, decide, emit events | Query PostgreSQL inline; write raw values anywhere | S2 |
 | **Discovery connectors** (Python) | Turn one source type into standard evidence records | Decide labels | S1, S5 |
 | **Reconciler** (Python) | Merge evidence into one API record, label it, build the dependency graph | Discard conflicting evidence | S1 |
@@ -135,7 +135,15 @@ An analyst can approve, shorten or cancel an action, add a temporary exception, 
 
 ## 5. Envoy integration
 
-Used in S2 with Envoy 1.40.2, the version pinned in S0. The configuration is in `lab/gateway/envoy.yaml`.
+Used in S2 with Envoy 1.40.2, the version pinned in S0. S3 added outbound calls. The configuration is in `lab/gateway/envoy.yaml`.
+
+| Listener | Port in the lab | Purpose |
+|---|---|---|
+| Guarded | 10000 | Calls from clients, checked by the guard |
+| Plain | 10001 | Same app without the guard, to compare latency |
+| Egress | 10002 | Calls from the app to a third party, checked by the same guard |
+
+The egress listener tells the guard that a call is outbound, so those events and decisions go to separate files. The app must be configured to send its calls there.
 
 | Setting | Plan | Reason |
 |---|---|---|

@@ -11,9 +11,9 @@ from learner.live import Live
 
 def event(n, who, method, path, params=(), response=None, minute=0, role="customer", body=None, status=200, verified=True):
     return {"request_id": f"r{n}", "time": f"2026-01-05T{9 + minute // 60:02}:{minute % 60:02}:00+00:00", "method": method, "path": path, "status": status,
-            "identity": {"id": who, "role": role, "verified": verified}, "path_params": [{"name": i, "class": "integer", "value": v} for i, v in params],
+            "source": f"s-{who}", "response_bytes": 10, "identity": {"id": who, "role": role, "verified": verified}, "path_params": [{"name": i, "class": "integer", "value": v} for i, v in params],
             "request_fields": [{"path": k, "values": v} for k, v in (body or {}).items()],
-            "response_fields": [{"path": k, "values": v} for k, v in (response or {}).items()]}
+            "response_fields": [{"path": k, "values": v, "count": len(v), "class": "text"} for k, v in (response or {}).items()]}
 
 
 def normal(people=8):
@@ -27,7 +27,7 @@ def normal(people=8):
 
 
 def decision(n, action, minute, object_id="a1", risk=0.7, status=200, who="bad"):
-    return {"request_id": f"d{n}", "time": f"2026-01-0{5 + minute // 1440}T{minute // 60 % 24:02}:{minute % 60:02}:00+00:00", "identity": who, "route": "GET /v2/accounts/{}", "object_type": "account",
+    return {"request_id": f"d{n}", "time": f"2026-01-0{5 + minute // 1440}T{minute // 60 % 24:02}:{minute % 60:02}:00+00:00", "identity": who, "source": "s", "kind": "object_access", "route": "GET /v2/accounts/{}", "object_type": "account",
             "object": object_id, "risk": risk, "action": action, "applied": "observe", "owasp": "API1", "status": status, "model": "m",
             "signals": [{"name": "no_ownership", "weight": 0.3, "strength": 1, "text": "none"}]}
 
@@ -97,7 +97,7 @@ class Findings(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store, path = Store(Path(folder) / "i.db"), Path(folder) / "d.jsonl"
             live = Live(path, store)
-            self.assertEqual(live.findings(), {"findings": [], "decisions": 0})
+            self.assertEqual(live.findings(), {"findings": [], "incidents": [], "decisions": 0})
             write_jsonl(path, [decision(1, "alert", 0), decision(2, "observe", 1)])
             [f] = live.findings()["findings"]
             store.review(f["id"], "dismissed", "known")

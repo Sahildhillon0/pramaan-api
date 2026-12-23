@@ -14,20 +14,20 @@ class Live:
 
     def decisions(self):
         with self.lock:
-            if not self.path.exists():
-                return []
-            info = self.path.stat()
-            if self.stamp != (info.st_mtime_ns, info.st_size):
+            files = [p for p in (self.path, self.path.with_name("outbound.jsonl")) if p.exists()]
+            stamp = [(p.stat().st_mtime_ns, p.stat().st_size) for p in files]
+            if self.stamp != stamp:
                 try:
-                    self.rows = read_jsonl(self.path)
-                    self.stamp = (info.st_mtime_ns, info.st_size)
+                    self.rows = [d for p in files for d in read_jsonl(p)]
+                    self.stamp = stamp
                 except ValueError:
                     pass  # half a line is on disk, use the last good copy
             return self.rows
 
     def findings(self):
         rows = self.decisions()
-        return {"findings": findings.build(rows, self.store.inventory(), self.store.reviews()), "decisions": len(rows)}
+        found = findings.build(rows, self.store.inventory(), self.store.reviews())
+        return {"findings": found, "incidents": findings.incidents(found), "decisions": len(rows)}
 
     def search(self, query):
         wanted = {k: v for k, v in query.items() if k in ("identity", "action", "route", "request_id")}

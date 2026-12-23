@@ -9,13 +9,20 @@ services:
     ports: ["127.0.0.1:8920:10000"]
     volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
     networks: [isolated, edge]
-    depends_on: [paisabank, guard]
+    depends_on: [paisabank, guard, provider]
 
   paisabank:
     image: *image
     user: "0"
-    entrypoint: ["/bin/pramaan/lab", "-serve", "0.0.0.0:8080", "-shared-key", "/keys/signing.key"]
+    entrypoint: ["/bin/pramaan/lab", "-serve", "0.0.0.0:8080", "-shared-key", "/keys/signing.key", "-egress", "http://envoy:10002"]
     volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro"]
+    networks: [isolated]
+
+  provider:
+    image: *image
+    user: "0"
+    entrypoint: ["/bin/pramaan/lab", "-provider", "0.0.0.0:8081"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro"]
     networks: [isolated]
 
   guard:
@@ -23,7 +30,7 @@ services:
     user: "0"
     entrypoint: ["/bin/pramaan/guard", "-listen", "0.0.0.0:9002", "-model", "/run/s2/model.json", "-vocab", "/run/s2/vocab.json",
                  "-key", "/keys/hmac.key", "-shared-key", "/keys/signing.key", "-partners", "/keys/partners.json", "-out", "/run/s2/live", "-host", "api.paisabank.local", "-lab-time", "-trusted-hops", "1"]
-    volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro", "../../runs/s2:/run/s2"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro", "../../${PRAMAAN_RUN:-runs/s2}:/run/s2"]
     networks: [isolated]
 
   load:

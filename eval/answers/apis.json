@@ -160,6 +160,16 @@
       "method": "POST",
       "path": "/v2/loans/apply",
       "label": "unconfirmed"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/kyc/status",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v3/accounts/{id}",
+      "label": "documented"
     }
   ]
 }

@@ -48,7 +48,7 @@ def make_server(store, rebuild, port=8910, live=None):
             if path == "/style.css":
                 return self.send(200, STYLE.read_bytes(), "text/css")
             if path == "/findings":
-                return self.send(200, live.findings() if live else {"findings": [], "decisions": 0})
+                return self.send(200, live.findings() if live else {"findings": [], "incidents": [], "decisions": 0})
             if path == "/decisions":
                 query = {k: v[-1] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 return self.send(200, {"decisions": live.search(query) if live else []})

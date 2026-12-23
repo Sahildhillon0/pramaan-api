@@ -40,9 +40,9 @@ func bank() Model {
 		Slots:  map[string]Slot{"GET /v*/accounts/{} p1": {0.95, 50}, "GET /v*/products/{} p1": {0, 50}},
 		Routes: map[string]Route{"GET /v1/accounts/{}": {Label: "zombie"}}, Staff: map[string]int{"support GET /v*/accounts/{} p1": 10}}
 	for i := 2; i < 200; i++ {
-		m.Edges = append(m.Edges, Edge{fmt.Sprint("owner", i), "account", fmt.Sprint("acc", i), Owns, 1, "list"})
+		m.Edges = append(m.Edges, Edge{Identity: fmt.Sprint("owner", i), Type: "account", Object: fmt.Sprint("acc", i), Kind: Owns, Confidence: 1, Source: "list"})
 	}
-	m.Edges = append(m.Edges, Edge{"ravi", "account", "acc1", Owns, 1, "list"})
+	m.Edges = append(m.Edges, Edge{Identity: "ravi", Type: "account", Object: "acc1", Kind: Owns, Confidence: 1, Source: "list"})
 	return m
 }
 

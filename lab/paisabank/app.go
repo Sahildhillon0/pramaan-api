@@ -20,7 +20,8 @@ type order struct {
 }
 
 type App struct {
-	Mux *http.ServeMux
+	Mux    *http.ServeMux
+	Egress string
 
 	secret     []byte
 	users      []*User
@@ -90,6 +91,8 @@ func (a *App) routes() {
 	m.HandleFunc("POST /v2/devices/register", a.auth(a.registerDevice))
 	m.HandleFunc("POST /v2/loans/apply", a.auth(a.applyLoan))
 	m.HandleFunc("GET /v2/rates", a.rates)
+	m.HandleFunc("GET /v2/kyc/status", a.auth(a.kycStatus))
+	m.HandleFunc("GET /v3/accounts/{id}", a.auth(a.accountV3))
 	m.HandleFunc("GET /partner/settlements", a.settlements)
 	m.HandleFunc("POST /v1/auth/login", a.login(false))
 	m.HandleFunc("POST /v1/auth/otp/verify", a.verifyOTP(false))
@@ -224,6 +227,14 @@ func (a *App) account(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 }
 
+func (a *App) accountV3(w http.ResponseWriter, r *http.Request, u *User) {
+	if id, ok := a.owned(w, r, u); ok {
+		v := accountView(id)
+		v["nickname"], v["branch"] = "Everyday", obj{"city": "Pune"}
+		reply(w, http.StatusOK, v)
+	}
+}
+
 func (a *App) transactions(w http.ResponseWriter, r *http.Request, u *User) {
 	if id, ok := a.owned(w, r, u); ok {
 		reply(w, http.StatusOK, obj{"accountId": id, "transactions": []obj{{"amount": -250, "note": "groceries"}, {"amount": 9000, "note": "salary"}}})
@@ -354,7 +365,11 @@ func (a *App) contact(w http.ResponseWriter, r *http.Request, _ *User) {
 		fail(w, http.StatusNotFound, "no such profile")
 		return
 	}
-	reply(w, http.StatusOK, obj{"name": u.Name, "phone": u.Phone, "email": u.Username, "customerId": u.CustomerID})
+	v := obj{"name": u.Name, "phone": u.Phone, "email": u.Username, "customerId": u.CustomerID}
+	if r.URL.Query().Get("expand") == "all" {
+		v["pan"], v["aadhaar"], v["card"] = u.PAN, u.Aadhaar, u.Card
+	}
+	reply(w, http.StatusOK, v)
 }
 
 func (a *App) supportAccount(w http.ResponseWriter, r *http.Request, u *User) {

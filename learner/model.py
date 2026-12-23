@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import datetime
 
 from discovery.label import DATA_RISK
+from learner import rules
 from learner.names import family, field_noun, route_noun, shape
 
 MIN_IDENTITIES = 5
@@ -58,7 +59,7 @@ def learn_bindings(rows):
         who = e["identity"]["id"]
         for slot, noun, v in uses(e, {}):
             total[noun].add((who, v))
-            for field, source in earlier[who].get(v, ()):
+            for field, source in sorted(earlier[who].get(v, ())):
                 links[noun, source].add((who, v))
                 where.setdefault((noun, source), (f"{route(e)} {slot}", field))
         for path, v in fields(e):
@@ -141,20 +142,28 @@ def routes(inventory):
             for a in (inventory or {"apis": []})["apis"]}
 
 
-def build(events, inventory=None, decisions=(), grants=(), staff_roles=()):
+def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbound=(), approved=(), private=()):
     skip = {d["request_id"] for d in decisions if d["risk"] >= SUSPICIOUS}
-    rows = sorted((e for e in events if e["identity"]["verified"] and 200 <= e["status"] < 300 and e["request_id"] not in skip),
+    trusted = [e for e in events if e["request_id"] not in skip]
+    rows = sorted((e for e in trusted if e["identity"]["verified"] and 200 <= e["status"] < 300),
                   key=lambda e: (e["time"], e["request_id"]))
     kinds = learn_fields(rows)
     aliases, bindings = learn_bindings(rows)
     edges = learn_edges(rows, kinds, aliases, grants)
     learn_habits(rows, edges, aliases)
+    slots = learn_slots(rows, edges, aliases)
+    for name in private:
+        method, path = name.split(" ")
+        for slot in slots:
+            if slot.startswith(f"{method} {family(path)} p"):
+                slots[slot] = {**slots[slot], "privacy": max(slots[slot]["privacy"], 0.95)}
     model = {
-        "fields": dict(sorted(kinds.items())), "slots": dict(sorted(learn_slots(rows, edges, aliases).items())),
+        "fields": dict(sorted(kinds.items())), "slots": dict(sorted(slots.items())),
         "aliases": aliases, "bindings": bindings,
         "routes": routes(inventory),
         "staff": learn_staff(rows, edges, aliases, staff_roles),
         "edges": [{"identity": w, "type": t, "object": v, "kind": k, "confidence": c, "source": s} for (w, t, v), (k, c, s) in sorted(edges.items())],
     }
+    model |= rules.build(trusted, outbound, inventory, staff_roles, approved)
     model["version"] = "m-" + hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()[:10]
     return model

@@ -45,6 +45,7 @@ type Field struct {
 	Count     int            `json:"count"`
 	Values    []string       `json:"values,omitempty"`
 	Sensitive map[string]int `json:"sensitive,omitempty"`
+	Active    bool           `json:"active,omitempty"`
 }
 
 type Identity struct {
@@ -73,19 +74,23 @@ type Event struct {
 	Truncated      bool     `json:"truncated,omitempty"`
 	Deprecated     bool     `json:"deprecated,omitempty"`
 	Sunset         string   `json:"sunset,omitempty"`
+	Direction      string   `json:"direction,omitempty"`
+	Redirect       string   `json:"redirect,omitempty"`
+	Content        string   `json:"content,omitempty"`
 }
 
 type Recorder struct {
-	Pseudonyms    *privacy.Pseudonymiser
-	Tokens        identity.Verifier
-	Before, After func(*Event)
-	Partners      map[string]string
-	Host          string
-	Out           io.Writer
-	Vocabulary    map[string]bool
-	Words         io.Writer
+	Pseudonyms *privacy.Pseudonymiser
+	Tokens     identity.Verifier
+	Judge      func(*Event) func()
+	Partners   map[string]string
+	Host       string
+	Out        io.Writer
+	Vocabulary map[string]bool
+	Words      io.Writer
 
 	LeakForTest bool
+	Outbound    bool
 
 	mu      sync.Mutex
 	callers map[string]map[string]bool
@@ -99,28 +104,41 @@ func (rec *Recorder) Err() error {
 	return rec.err
 }
 
+// holds the response back until the event is finished, unless it is too big
 type tee struct {
 	http.ResponseWriter
 	status, size int
 	body         bytes.Buffer
+	sent         bool
 }
 
 func (t *tee) WriteHeader(status int) {
 	if t.status == 0 {
 		t.status = status
 	}
-	t.ResponseWriter.WriteHeader(status)
 }
 
 func (t *tee) Write(p []byte) (int, error) {
-	if t.status == 0 {
-		t.status = http.StatusOK
-	}
+	t.WriteHeader(http.StatusOK)
 	t.size += len(p)
-	if room := maxInspect - t.body.Len(); room > 0 {
-		t.body.Write(p[:min(room, len(p))])
+	if !t.sent && t.size <= maxInspect {
+		return t.body.Write(p)
+	}
+	if err := t.release(); err != nil {
+		return 0, err
 	}
 	return t.ResponseWriter.Write(p)
+}
+
+func (t *tee) release() error {
+	if t.sent {
+		return nil
+	}
+	t.sent = true
+	t.WriteHeader(http.StatusOK)
+	t.ResponseWriter.WriteHeader(t.status)
+	_, err := t.ResponseWriter.Write(t.body.Bytes())
+	return err
 }
 
 type Request struct {
@@ -139,7 +157,12 @@ func (rec *Recorder) Begin(r Request) *Event {
 	if e.Time == "" {
 		e.Time = time.Now().UTC().Format(time.RFC3339Nano)
 	}
-	e.Identity, e.Auth = rec.identify(r.Header)
+	if rec.Outbound {
+		e.Source = rec.Pseudonyms.Pseudonym(privacy.DomainSource, r.Header.Get("User-Agent"))
+		e.Direction, e.Identity, e.Auth = "outbound", Identity{Kind: "service"}, "none"
+	} else {
+		e.Identity, e.Auth = rec.identify(r.Header)
+	}
 	actor := e.Identity.ID
 	if actor == "" {
 		actor = e.Source
@@ -162,12 +185,37 @@ func (rec *Recorder) End(e *Event, status int, header http.Header, body []byte, 
 	if header.Get("Content-Encoding") == "gzip" {
 		body = unzip(body)
 	}
+	if rec.Outbound {
+		e.Redirect, e.Content = redirect(header.Get("Location"), e.Host), content(header)
+	}
 	if !IsJSON(header) {
 		return
 	}
 	fields, complete := rec.fields(body)
 	e.ResponseFields, e.Truncated = fields, e.Truncated || truncated || !complete
 }
+
+func redirect(location, host string) string {
+	if location == "" {
+		return ""
+	}
+	if u, err := url.Parse(location); err == nil && (u.Host == "" || u.Host == host) {
+		return "same_host"
+	}
+	return "other_host"
+}
+
+func content(h http.Header) string {
+	kind := strings.ToLower(h.Get("Content-Type"))
+	for _, k := range []string{"json", "html", "javascript", "xml", "text"} {
+		if strings.Contains(kind, k) {
+			return k
+		}
+	}
+	return "other"
+}
+
+var reActive = regexp.MustCompile(`(?i)<\s*(script|iframe|object|embed|svg)\b|\bjavascript:|\bon(error|load|click)\s*=`)
 
 func IsJSON(h http.Header) bool {
 	return strings.Contains(strings.ToLower(h.Get("Content-Type")), "json")
@@ -195,17 +243,16 @@ func (rec *Recorder) Wrap(next http.Handler) http.Handler {
 		}
 		e := rec.Begin(Request{ID: r.Header.Get("X-Request-Id"), Time: r.Header.Get("X-Lab-Time"), Method: r.Method, Path: r.URL.Path,
 			Host: rec.Host, Query: r.URL.Query(), Header: r.Header, Source: source, Body: head, Truncated: len(head) > maxInspect})
-		r.Header.Del("X-Lab-Time")
-		if rec.Before != nil {
-			rec.Before(e)
+		done := func() {}
+		if rec.Judge != nil {
+			done = rec.Judge(e)
 		}
 		t := &tee{ResponseWriter: w}
 		next.ServeHTTP(t, r)
 		rec.End(e, t.status, w.Header(), t.body.Bytes(), t.size, t.size > maxInspect)
-		if rec.After != nil {
-			rec.After(e)
-		}
+		done()
 		rec.Write(e)
+		_ = t.release()
 	})
 }
 
@@ -399,6 +446,11 @@ var secretNames = []string{"password", "passwd", "pin", "otp", "code", "token", 
 
 var linkNames = []string{"id", "username", "phone", "from", "to", "coupon"}
 
+func IsSecret(field string) bool {
+	parts := strings.Split(strings.ToLower(field), ".")
+	return slices.ContainsFunc(secretNames, func(s string) bool { return strings.Contains(parts[len(parts)-1], s) })
+}
+
 func linkable(name, class, value string) bool {
 	lower := strings.ToLower(name)
 	if slices.ContainsFunc(secretNames, func(s string) bool { return strings.Contains(lower, s) }) {
@@ -485,6 +537,7 @@ func (rec *Recorder) leaf(path, name, kind, text string, found map[string]*Field
 		found[path] = f
 	}
 	f.Count++
+	f.Active = f.Active || reActive.MatchString(text)
 	if hit := sensitive.Detect(path, text); hit != "" {
 		if f.Sensitive == nil {
 			f.Sensitive = map[string]int{}

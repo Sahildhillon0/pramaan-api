@@ -15,20 +15,29 @@ import (
 	mode "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	proc "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
+const outboundKey = "x-pramaan-outbound"
+
+type Lane struct {
+	Recorder *capture.Recorder
+	Log      *Log
+}
+
 type Server struct {
 	proc.UnimplementedExternalProcessorServer
-	Recorder *capture.Recorder
-	Engine   *guard.Engine
-	Log      *Log
-	LabTime  bool
-	Hops     int
+	In, Out Lane
+	Engine  *guard.Engine
+	LabTime bool
+	Hops    int
 }
 
 type exchange struct {
 	s        *Server
+	lane     Lane
+	host     string
 	request  capture.Request
 	event    *capture.Event
 	decision guard.Decision
@@ -38,7 +47,10 @@ type exchange struct {
 }
 
 func (s *Server) Process(stream proc.ExternalProcessor_ProcessServer) error {
-	x := &exchange{s: s}
+	x := &exchange{s: s, lane: s.In, host: s.In.Recorder.Host}
+	if md, ok := metadata.FromIncomingContext(stream.Context()); ok && len(md.Get(outboundKey)) > 0 {
+		x.lane, x.host = s.Out, md.Get(outboundKey)[0]
+	}
 	defer x.finish(nil, false)
 	for {
 		in, err := stream.Recv()
@@ -115,7 +127,7 @@ func headers(m *proc.HttpHeaders) (http.Header, string) {
 
 func (x *exchange) open(m *proc.HttpHeaders) {
 	h, path := headers(m)
-	x.request = capture.Request{ID: x.s.Recorder.SafeID(h.Get("X-Request-Id"), x.s.LabTime), Method: h.Get(":method"), Path: path, Host: x.s.Recorder.Host, Header: h}
+	x.request = capture.Request{ID: x.lane.Recorder.SafeID(h.Get("X-Request-Id"), x.s.LabTime), Method: h.Get(":method"), Path: path, Host: x.host, Header: h}
 	if u, err := url.ParseRequestURI(path); err == nil {
 		x.request.Path, x.request.Query = u.Path, u.Query()
 	}
@@ -131,7 +143,7 @@ func (x *exchange) open(m *proc.HttpHeaders) {
 
 func (x *exchange) decide() {
 	began := time.Now()
-	x.event = x.s.Recorder.Begin(x.request)
+	x.event = x.lane.Recorder.Begin(x.request)
 	x.decision = x.s.Engine.Decide(x.event)
 	x.decision.Micros = time.Since(began).Microseconds()
 }
@@ -152,8 +164,7 @@ func (x *exchange) finish(body []byte, cut bool) {
 	if x.header == nil {
 		x.header = http.Header{}
 	}
-	x.s.Recorder.End(x.event, x.status, x.header, body, size, cut)
-	x.s.Engine.Learn(x.event, x.decision)
-	x.decision.Status = x.status
-	x.s.Log.Add(x.event, x.decision)
+	x.lane.Recorder.End(x.event, x.status, x.header, body, size, cut)
+	x.decision = x.s.Engine.Finish(x.event, x.decision)
+	x.lane.Log.Add(x.event, x.decision)
 }

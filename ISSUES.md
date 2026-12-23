@@ -38,6 +38,9 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-28](#iss-28-discovery-scores-come-from-our-own-app) | Discovery scores come from our own app | High | S1 |
 | [ISS-29](#iss-29-slow-harvested-id-attacks-only-raise-alerts) | Slow harvested-ID attacks only raise alerts | High | S4 |
 | [ISS-30](#iss-30-detection-needs-the-owner-in-training) | Detection needs the owner in training | High | S3 |
+| [ISS-31](#iss-31-many-accounts-can-imitate-a-release) | Many accounts can imitate a release | Medium | S6 |
+| [ISS-32](#iss-32-rare-behaviour-is-not-learned) | Rare behaviour is not learned | High | S6 |
+| [ISS-33](#iss-33-attack-scores-come-from-scenarios-we-built-with) | Attack scores come from scenarios we built with | High | S6 |
 
 ---
 
@@ -173,6 +176,7 @@ An inbound gateway does not see the application calling third parties.
 
 **Plan:** route lab outbound calls through an Envoy egress listener with a mock provider. Encrypted calls that bypass it show at most the destination, not the content.
 **Done when:** unsafe mock responses are detected and the coverage limit is stated.
+**Closed on 23 December 2026:** four kinds of unsafe reply from the mock provider are detected through the egress listener. The limit remains: only calls the app is configured to send through the listener are seen, and in the lab they are plain HTTP.
 
 ### ISS-16: Attacks spread across accounts
 
@@ -264,6 +268,7 @@ In PaisaBank, users open their own profile without it first appearing in a self-
 
 **Plan:** use contracts from S3 to mark a route as private, or let an analyst do so.
 **Done when:** the harvested-ID scenario reaches at least rate-limit without disrupting its benign twin.
+**Closed on 23 December 2026:** a person can now mark a route as private in the estate file (`private_routes`). With that setting the scenario reaches rate-limit and no normal request is disrupted. Without it, the attack still only raises alerts. It never reaches block, so all 10 records would still be readable at a slower pace.
 
 ### ISS-30: Detection needs the owner in training
 
@@ -271,6 +276,28 @@ Training and test traffic contain the same synthetic users, because ownership ca
 
 **Plan:** measure detection with part of the victims missing from training, and report the difference.
 **Done when:** the evaluation includes unseen victims.
+**Closed on 23 December 2026:** `run_s3.py` also trains with half the users missing. All BOLA scenarios are still detected. The cost is shown in [ISS-32](#iss-32-rare-behaviour-is-not-learned).
+
+### ISS-31: Many accounts can imitate a release
+
+When many users break the same order rule together, the guard assumes a new release and stops at `alert`. Someone controlling five or more accounts could use this to avoid being limited.
+
+**Plan:** in S4, let an analyst reject a suspected release, and compare it with real deployment times where the organiser provides them.
+**Done when:** a coordinated attack scenario is not hidden by the release rule.
+
+### ISS-32: Rare behaviour is not learned
+
+With half the users missing from training, 14 of 17 attacks are detected instead of 17. The three missed are admin abuse, customer search abuse and coupon stacking. That half held all three staff accounts and two thirds of the coupon use, so no rule was learned. The guard says nothing when it has no rule.
+
+**Plan:** use roles declared in code or specifications when traffic is thin, and list the APIs that have no rule yet.
+**Done when:** the page shows which APIs are not covered, and admin abuse is detected without staff traffic in training.
+
+### ISS-33: Attack scores come from scenarios we built with
+
+The detectors were written while looking at the same development scenarios they are scored on, in an app we also wrote. Detecting all of them shows that the design works, not how well it handles unknown attacks.
+
+**Plan:** score the reserved scenarios once, in S6, and ask a teammate to add attacks without telling the author.
+**Done when:** results on unseen attacks are published next to the development score.
 
 ## Adding an issue
 

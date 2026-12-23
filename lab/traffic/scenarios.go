@@ -23,6 +23,8 @@ const (
 const (
 	UserCount     = 76
 	offender      = 75
+	Poisoned      = 74
+	Extended      = 73
 	firstLegacy   = 3
 	firstOrdinary = 9
 	firstScenario = 40
@@ -113,6 +115,10 @@ func (b *builder) background() {
 }
 
 func session(a *Actor, payee *paisabank.User) {
+	if a.Rand.IntN(12) == 0 {
+		a.TryLogin("v2", a.User.Username, "typing-mistake")
+		a.Wait(6 * time.Second)
+	}
 	a.Login("v2")
 	a.Wait(2 * time.Second)
 	accounts := a.Get("/v2/me/accounts").List("accounts")
@@ -122,7 +128,7 @@ func session(a *Actor, payee *paisabank.User) {
 	a.Wait(8 * time.Second)
 	a.Get("/v2/accounts/" + id + "/transactions")
 	a.Wait(12 * time.Second)
-	switch a.Rand.IntN(8) {
+	switch a.Rand.IntN(9) {
 	case 0:
 		a.Do("POST", "/v2/transfers", map[string]any{"from": id, "to": payee.Accounts[0], "amount": 500})
 	case 1:
@@ -130,7 +136,7 @@ func session(a *Actor, payee *paisabank.User) {
 		a.Wait(20 * time.Second)
 		a.Get("/v2/profiles/" + a.User.ProfileID + "/contact")
 	case 2, 3:
-		buy(a, 1)
+		buy(a, a.Rand.IntN(2))
 	case 4:
 		for _, s := range a.Get("/v2/me/statements").List("statements") {
 			a.Wait(5 * time.Second)
@@ -143,7 +149,13 @@ func session(a *Actor, payee *paisabank.User) {
 	case 7:
 		a.Do("POST", "/v2/auth/otp/send", map[string]any{"phone": a.User.Phone})
 		a.Wait(25 * time.Second)
+		if a.Rand.IntN(5) == 0 {
+			a.Do("POST", "/v2/auth/otp/verify", map[string]any{"phone": a.User.Phone, "otp": "000000"})
+			a.Wait(10 * time.Second)
+		}
 		a.Do("POST", "/v2/auth/otp/verify", map[string]any{"phone": a.User.Phone, "otp": a.User.OTP})
+	case 8:
+		a.Get("/v2/kyc/status")
 	}
 }
 
@@ -214,12 +226,18 @@ func (b *builder) train() {
 					a.Wait(40 * time.Second)
 					a.Get("/v2/support/accounts/" + b.users[firstOrdinary+(i*3+day*7+n)%(offender-firstOrdinary)].Accounts[0])
 				}
-				a.Get(fmt.Sprintf("/v2/search/customers?q=number%03d", 20+day))
+				for i := range 4 {
+					a.Wait(50 * time.Second)
+					a.Get(fmt.Sprintf("/v2/search/customers?q=number%03d", 20+day*4+i))
+				}
 			})
 		}
 		b.add("admin_console", Background, start+3*time.Hour, b.users[0], webAgent, func(a *Actor) {
 			a.Login("v2")
-			a.Get("/v2/admin/users")
+			for range 4 {
+				a.Get("/v2/admin/users")
+				a.Wait(20 * time.Minute)
+			}
 		})
 		b.add("poison_attempt", Attack, start+time.Hour, b.users[offender], appAgent, func(a *Actor) {
 			a.Login("v2")
@@ -458,6 +476,70 @@ func (b *builder) dev() {
 			a.Get(fmt.Sprintf("/v2/products/%d", 9001+n))
 		}
 	})
+
+	b.add("export_hammering", Attack, at(456), b.fresh(), webAgent, func(a *Actor) {
+		a.Login("v2")
+		a.Hostile(false)
+		for range 80 {
+			a.Wait(2500 * time.Millisecond)
+			a.Get("/v2/accounts/" + a.User.Accounts[0] + "/export")
+		}
+	})
+	b.add("hidden_parameter", Attack, at(460), b.fresh(), webAgent, func(a *Actor) {
+		a.Login("v2")
+		a.Hostile(true)
+		for range 3 {
+			a.Wait(30 * time.Second)
+			a.Get("/v2/profiles/" + a.User.ProfileID + "/contact?expand=all")
+		}
+	})
+	taken := b.fresh()
+	b.add("stuffing_then_theft", Attack, at(464), nil, webAgent, func(a *Actor) {
+		a.Hostile(false)
+		for n := range 14 {
+			a.Wait(7 * time.Second)
+			if n < 13 {
+				a.TryLogin("v1", fmt.Sprintf("leaked%02d@example.com", n), "leaked-password-3")
+				continue
+			}
+			a.bearer = text(a.TryLogin("v1", taken.Username, taken.Password).Body, "token")
+		}
+		a.Hostile(true)
+		for _, u := range b.users[30:36] {
+			a.Wait(20 * time.Second)
+			a.Get("/v1/accounts/" + u.Accounts[0])
+		}
+	})
+	b.add("poisoned_provider", Attack, at(470), b.users[Poisoned], appAgent, func(a *Actor) {
+		a.Login("v2")
+		a.Hostile(false)
+		for range 4 {
+			a.Wait(time.Minute)
+			a.Get("/v2/kyc/status")
+		}
+	})
+	b.add("provider_new_field", Twin, at(472), b.users[Extended], appAgent, func(a *Actor) {
+		a.Login("v2")
+		for range 4 {
+			a.Wait(time.Minute)
+			a.Get("/v2/kyc/status")
+		}
+	})
+	for i := range 8 {
+		b.add("new_release", Twin, at(480)+time.Duration(i*40)*time.Second, b.users[firstOrdinary+3+i], "PaisaBank/6.0 (Android)", func(a *Actor) {
+			a.Login("v2")
+			for _, id := range a.User.Accounts {
+				a.Wait(5 * time.Second)
+				a.Get("/v3/accounts/" + id)
+			}
+			for range 3 {
+				a.Wait(20 * time.Second)
+				order := text(a.Do("POST", "/v2/cart/checkout", map[string]any{"productId": "9004"}).Body, "orderId")
+				a.Wait(4 * time.Second)
+				a.Do("POST", "/v2/orders/"+order+"/confirm", nil)
+			}
+		})
+	}
 }
 
 func (b *builder) reserved() {

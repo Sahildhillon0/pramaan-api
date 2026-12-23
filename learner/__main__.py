@@ -11,12 +11,14 @@ from learner import findings, model
 def train(estate, run, reviewed=None):
     events, words = engine.read_events(Path(run) / "input")
     past = Path(run) / "output/decisions.jsonl"
+    calls = Path(run) / "input/outbound.jsonl"
     allowed = []
     if reviewed:
         old = read_jsonl(Path(reviewed) / "output/decisions.jsonl")
         allowed = findings.grants(findings.build(old, None, Store(Path(reviewed) / "inventory.db").reviews()))
     return model.build(events, engine.build(estate, events, words), read_jsonl(past) if past.exists() else (),
-                       allowed, estate.get("staff_roles", ()))
+                       allowed, estate.get("staff_roles", ()), read_jsonl(calls) if calls.exists() else (),
+                       estate.get("approved_rules", ()), estate.get("private_routes", ()))
 
 
 def main():

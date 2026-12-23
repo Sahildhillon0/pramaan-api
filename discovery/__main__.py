@@ -30,7 +30,7 @@ def main():
         return
 
     def rebuild(decisions):
-        return engine.build(estate, *engine.read_events(run / "input"), decisions)
+        return engine.build(estate, *engine.read_events(run / "input"), decisions, outbound=engine.read_outbound(run / "input"))
 
     store = Store(run / "inventory.db")
     inventory = rebuild(store.decisions())

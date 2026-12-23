@@ -182,43 +182,53 @@ It is calculated from routes with sufficient ownership coverage and multiplies t
 
 ### 4.5 Volume and timing
 
-For each identity and route we track request count, distinct objects, failure ratio and time gaps over 5 minutes, 1 hour, 24 hours and 7 days. Long windows catch slow attacks.
-
-Values are compared using median and median absolute deviation, which one extreme value cannot easily distort. New identities borrow from wider groups:
+For each API and caller we count requests over 5 minutes, 1 hour, 24 hours and 7 days. Training stores the median, the median absolute deviation (MAD) and the largest count of any normal caller. A caller is far above normal when the count passes the highest of these:
 
 ```text
-baseline = w * identity + (1 - w) * role_or_endpoint,   w = n / (n + 20)
+limit = max(floor, 3 * largest_normal, median + 6 * 1.4826 * MAD)
+floor = 30 in 5 minutes, 60 in an hour, 200 in a day, 500 in a week
 ```
+
+The floor stops a short training period from making ordinary use look extreme.
+
+**Not built yet:** separate baselines for each user or role, and time gaps between requests.
 
 ### 4.6 Flow model
 
-- **Transitions:** the probability of the next API given the previous one or two, with coarse time gaps.
-- **Learned rules:** for example "payment follows checkout" or "a coupon is used once per order". A rule needs enough support and very high consistency, and is reviewed before it can trigger blocking.
-- **Shared values:** the order ID used at payment should be the one created at checkout.
+Every rule is learned from traffic. No route or field name of the protected app is written in the guard.
+
+- **Order of steps.** When a response creates an object, such as an order, the learner follows that object through later writes. If a step always came after another (at least 98% of 20 or more objects, from 5 or more callers), skipping the first is abuse. If a step happens once per object, repeating it is abuse.
+- **Pairs.** If at least 90% of calls to A are followed within 10 minutes by B with the same value, many unfinished A calls suggest flooding. This is how OTP sending is covered.
+- **Sign-in and codes.** Any request with a password, OTP or similar field is watched. Different accounts failing from one source is credential stuffing. Repeated failures on one account is guessing, even when the attempts come from many addresses. Old and new versions of a route share one count.
+
+**Approval.** A learned order rule stops at `alert` until a person approves it, under `approved_rules` in the estate file.
 
 ### 4.7 Contracts
 
-```yaml
-api: GET /v2/accounts/{id}
-version: 3
-state: active            # learning | active | retired
-roles: [customer, support]
-object: {type: account, relation: [OWNS, GRANTED]}
-response:
-  allowed_fields: [id, type, balance, currency]
-  sensitive_fields: [balance]
-sources: [openapi, code, traffic]
-confidence: 0.93
+One contract is written per API, to `contracts.json`. Example (values shortened):
+
+```json
+"GET /v2/admin/users": {
+  "roles": ["admin"], "privileged": true, "state": "learning",
+  "fields": ["users[].role", "users[].userId", "users[].username"],
+  "records": {"users[].userId": 76},
+  "sources": ["code", "traffic"], "conflicts": [], "confidence": 0.38
+}
 ```
 
-Contracts are drafted from specs, code and trusted traffic. If sources disagree, the contract stays in `learning` and the conflict is shown.
+- **Roles:** a role counts only if at least 5% of its users call the API, so one curious customer does not open a staff API.
+- **Privileged:** only staff or partner roles use it. Any other verified role is flagged.
+- **Fields and records:** used to spot sensitive fields that never appeared before and unusually long lists. A new harmless field is not reported.
+- **State:** `active` after 20 requests from 5 users, otherwise `learning`. Exposure is checked only on active contracts.
+- **Conflicts:** fields seen in traffic but missing from the specification are listed for review.
 
 ### 4.8 New APIs and releases
 
-1. A new API starts in `learning`; the strongest automatic action is `alert`.
-2. A new version inherits its family's baseline at reduced confidence.
-3. If many unrelated identities change behaviour together soon after a deployment, treat it as a likely release, pause learning and ask for review.
-4. The API becomes active after enough identities, requests and days, or human approval.
+1. A new API has no contract or order rules, so those detectors stay silent. BOLA on a learning route stops at `alert`.
+2. If at least 5 users, and at least half of those using a step, break the same order rule within 2 hours, it is treated as a likely release. The action stops at `alert` and the page shows one "possible release" finding instead of one per user.
+3. After checking the change, train the model again.
+
+An attacker controlling many accounts could imitate a release and stay at `alert`. See [ISS-31](ISSUES.md#iss-31-many-accounts-can-imitate-a-release).
 
 ### 4.9 Safe learning
 
@@ -228,16 +238,18 @@ Only low-risk events are learned, after a delay (24 hours by default, shortened 
 
 ### 5.1 Detectors
 
+The guard runs every detector and keeps the result with the highest risk.
+
 | Attack | Main signals | OWASP API Top 10 (2023) |
 |---|---|---|
 | Reading others' records | No ownership, another owner known, several objects, ID stepping | API1 Broken Object Level Authorization |
-| Credential stuffing | One source, many usernames, high failure ratio, few tries each | API2 Broken Authentication |
-| OTP guessing | Many failed verifications for one target, or old-version use | API2, API6 |
-| Excessive data exposure | Fields outside the contract, sensitive fields, unusual record count | API3 Broken Object Property Level Authorization |
-| Resource abuse | Volume or cost far above baseline | API4 Unrestricted Resource Consumption |
-| Functions above role | Role outside the contract; admin route never used by that role | API5 Broken Function Level Authorization |
-| OTP, coupon, checkout abuse | Skipped or repeated steps, one-time rule broken, automated timing | API6 Unrestricted Access to Sensitive Business Flows |
-| Shadow or zombie use | Inventory label plus live traffic | API9 Improper Inventory Management |
+| Credential stuffing | One source, many accounts that never work, high failure share | API2 Broken Authentication |
+| Password or OTP guessing | Many failures in a row for one account, from any address | API2 Broken Authentication |
+| Excessive data exposure | Sensitive field never returned before, unusual record count | API3 Broken Object Property Level Authorization |
+| Heavy use | Requests far above normal in any of four time windows | API4 Unrestricted Resource Consumption |
+| Functions above role | Verified role outside a staff-only contract | API5 Broken Function Level Authorization |
+| OTP flooding, coupon and checkout abuse | Many unfinished steps, skipped or repeated steps | API6 Unrestricted Access to Sensitive Business Flows |
+| Shadow or zombie use | Shown in the inventory; adds a small amount to every other detector | API9 Improper Inventory Management |
 | Unsafe third-party response | Unexpected schema, type, size, redirect or active content from an outbound API | API10 Unsafe Consumption of APIs |
 
 API7 (Server Side Request Forgery) and API8 (Security Misconfiguration) are not among the attacks named in the problem statement. We report them only when evidence appears, such as an unexpected outbound host or conflicting authentication settings.
@@ -260,6 +272,14 @@ risk = gate * (1 - product(1 - w_i * s_i))
 | Regular ID steps | 0.35 | 1 from the second consistent step |
 | Zombie or shadow route | 0.15 | 1 if labelled |
 
+**Limits on the action**
+
+- The first event of most kinds stops at `alert`.
+- `block` needs at least two signals.
+- Data exposure and unsafe third-party replies stop at `alert`, because the user did not cause them.
+
+Weights and thresholds are hand-set starting values. They are in `guard/engine.go` and `guard/abuse.go`.
+
 ### 5.3 Worked example: Ravi
 
 `route_privacy = 0.95`, all owner edges have confidence 1, and v1 is a zombie. Route v1 inherits its ownership and privacy data from v2.
@@ -276,7 +296,9 @@ In this default setting Ravi can still read up to three records before he is blo
 
 ### 5.4 Multi-step incidents
 
-Findings are linked when they share an identity, object, source or data dependency within a time window. For example: *used a zombie API, collected IDs from a feed, then opened records owned by others.* The incident keeps the ordered steps and maps to every relevant OWASP category. Its risk uses the same combination formula, with duplicate signals counted once.
+Findings by the same user within 24 hours are linked. A sign-in attack has no user yet, so it is linked by network source to what that source does next. Sharing an address alone never links two users, because an office shares one.
+
+The incident also shows where the attacker collected the IDs. For example: *read the community feed, opened profiles, collected account numbers from a customer API, then read accounts through a zombie API.* Steps are in time order, every OWASP category is listed, and the risk uses the same formula with duplicate signals counted once.
 
 ### 5.5 Priority
 

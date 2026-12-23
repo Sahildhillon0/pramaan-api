@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from discovery import code, openapi, traffic
-from discovery.label import label
+from discovery.label import label, label_outbound
 from discovery.paths import is_param, split
 from discovery.reconcile import reconcile
 
@@ -42,12 +42,17 @@ def read_events(folder):
     return rows("events.jsonl"), rows("words.jsonl")
 
 
-def build(estate, events=(), words=(), decisions=(), sources=SOURCES):
+def read_outbound(folder):
+    path = Path(folder, "outbound.jsonl")
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x] if path.exists() else []
+
+
+def build(estate, events=(), words=(), decisions=(), sources=SOURCES, outbound=()):
     evidence, gaps = static_evidence(estate, sources)
     if "traffic" in sources:
         evidence += traffic.scan(events, words)
     apis, suggestions, unmatched = reconcile(evidence, decisions)
     return {
-        "estate": estate["name"], "apis": label(apis, estate), "suggestions": suggestions, "gaps": gaps,
+        "estate": estate["name"], "apis": label(apis, estate) + label_outbound(traffic.scan(outbound)), "suggestions": suggestions, "gaps": gaps,
         "unmatched": [{"method": e["method"], "path": e["path"], "requests": e["requests"], "status": e["status"]} for e in unmatched],
     }

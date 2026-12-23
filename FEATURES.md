@@ -1,6 +1,6 @@
 # Features
 
-**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) are done. Every other feature is not started.
+**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) and S3 (F-D13, F-B4 to F-B7, F-T2 to F-T7) are done. Every other feature is not started.
 
 - **Must:** needed to answer the problem statement.
 - **Should:** strengthens the result.
@@ -164,9 +164,15 @@ No dates are given because the team size and challenge deadlines are not recorde
 Then link findings into multi-step incidents.
 
 **Exit gate**
-- [ ] At least one attack and one benign twin per type behave as expected.
-- [ ] A multi-step attack appears as one ordered incident.
-- [ ] A simulated new release causes no computed action above alert.
+- [x] At least one attack and one benign twin per type behave as expected.
+- [x] A multi-step attack appears as one ordered incident.
+- [x] A simulated new release causes no computed action above alert.
+
+**Status on 23 December 2026: complete.** Run `python run_s3.py`. Nine attack types are covered, each with a normal twin. The check also trains with half the users missing, trains twice to confirm the same model, and compares Envoy with the lab proxy, including outbound calls.
+
+**Moved to later stages**
+- Approving learned rules from the page instead of the estate file: S4, with policy versions.
+- Baselines for each user and role: S6, if the evaluation shows they are needed.
 
 ### S4: Enforcement
 
