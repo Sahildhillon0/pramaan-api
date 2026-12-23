@@ -15,26 +15,43 @@ import (
 	"path/filepath"
 	"time"
 
+	"pramaan/guard"
+	"pramaan/identity"
 	"pramaan/lab/capture"
 	"pramaan/lab/paisabank"
 	"pramaan/lab/traffic"
 	"pramaan/privacy"
 )
 
+var start = time.Date(2026, 1, 5, 3, 30, 0, 0, time.UTC)
+
 func main() {
 	log.SetFlags(0)
-	set := flag.String("set", "dev", "traffic set: dev or reserved")
+	set := flag.String("set", "dev", "traffic set: train, dev or reserved")
 	out := flag.String("out", "runs/dev", "output folder")
 	private := flag.String("private", ".lab", "folder for the key and planted values, never committed")
 	leak := flag.Bool("break-privacy", false, "write raw paths on purpose, to check that the leak test fails")
 	vocab := flag.String("vocab", "", "JSON list of path words known from code and specs")
+	model := flag.String("model", "", "ownership model; when set, decisions are written too")
+	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
+	through := flag.String("through", "", "send the traffic to this gateway instead of the built-in one")
+	shared := flag.String("shared-key", "", "token key file, needed with -serve")
 	flag.Parse()
-	if err := run(*set, *out, *private, *vocab, *leak); err != nil {
+	if *serve != "" {
+		log.Fatal("lab: ", serveApp(*serve, *shared))
+	}
+	if *through != "" {
+		if err := replay(*set, *out, *through); err != nil {
+			log.Fatal("lab: ", err)
+		}
+		return
+	}
+	if err := run(*set, *out, *private, *vocab, *model, *leak); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private, vocab string, leak bool) error {
+func run(set, out, private, vocab, model string, leak bool) error {
 	seed := uint64(1)
 	if set == "reserved" {
 		seed = 2
@@ -86,15 +103,22 @@ func run(set, out, private, vocab string, leak bool) error {
 	if err != nil {
 		return err
 	}
-	recorder := &capture.Recorder{Pseudonyms: pseudonyms, TokenSecret: signing, Host: "api.paisabank.local",
+	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: identity.Shared(signing), Host: "api.paisabank.local",
 		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, Vocabulary: known, Words: words, LeakForTest: leak}
+	if model != "" {
+		done, err := attach(recorder, model, out)
+		if err != nil {
+			return err
+		}
+		defer done()
+	}
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
 	gateway := httptest.NewServer(recorder.Wrap(proxy))
 	defer gateway.Close()
 
 	began := time.Now()
 	labels, err := traffic.Run(&http.Client{Timeout: 10 * time.Second}, gateway.URL,
-		time.Date(2026, 1, 5, 3, 30, 0, 0, time.UTC), seed, scripts)
+		start, seed, scripts)
 	if err != nil {
 		return err
 	}
@@ -110,6 +134,55 @@ func run(set, out, private, vocab string, leak bool) error {
 	fmt.Printf("lab: replayed %d requests from %d actors (%s set) in %s\n",
 		len(labels), len(scripts), set, time.Since(began).Round(time.Millisecond))
 	return nil
+}
+
+func serveApp(address, shared string) error {
+	key, err := os.ReadFile(shared)
+	if err != nil {
+		return err
+	}
+	return http.ListenAndServe(address, paisabank.New(paisabank.Seed(traffic.UserCount, 1), key).Mux)
+}
+
+func replay(set, out, gateway string) error {
+	scripts, err := traffic.Scripts(set, paisabank.Seed(traffic.UserCount, 1))
+	if err != nil {
+		return err
+	}
+	labels, err := traffic.Run(&http.Client{Timeout: 10 * time.Second}, gateway, start, 1, scripts)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(out, "labels"), 0o755); err != nil {
+		return err
+	}
+	fmt.Printf("lab: replayed %d requests through %s\n", len(labels), gateway)
+	return writeLabels(filepath.Join(out, "labels", "labels.jsonl"), labels)
+}
+
+func attach(recorder *capture.Recorder, model, out string) (func(), error) {
+	m, err := guard.LoadModel(model)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Join(out, "output"), 0o755); err != nil {
+		return nil, err
+	}
+	file, err := os.Create(filepath.Join(out, "output", "decisions.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	engine, encoder := guard.New(m), json.NewEncoder(file)
+	var d guard.Decision
+	recorder.Before = func(e *capture.Event) { d = engine.Decide(e) }
+	recorder.After = func(e *capture.Event) {
+		engine.Learn(e, d)
+		d.Status = e.Status
+		if err := encoder.Encode(d); err != nil {
+			log.Fatal("lab: ", err)
+		}
+	}
+	return func() { _ = file.Close() }, nil
 }
 
 func writeLabels(path string, labels []traffic.Label) error {

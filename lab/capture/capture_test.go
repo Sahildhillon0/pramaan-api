@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"pramaan/identity"
 	"pramaan/lab/token"
 	"pramaan/privacy"
 )
@@ -22,7 +24,7 @@ func newRecorder(t *testing.T, out io.Writer) *Recorder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Recorder{Pseudonyms: p, TokenSecret: secret, Host: "test.local", Out: out,
+	return &Recorder{Pseudonyms: p, Tokens: identity.Shared(secret), Host: "test.local", Out: out,
 		Vocabulary: map[string]bool{"accounts": true, "me": true, "auth": true, "otp": true, "verify": true, "api": true, "user": true, "admin": true, "videos": true, "login-with-token": true, "devices": true, "register": true}}
 }
 
@@ -32,6 +34,7 @@ func send(t *testing.T, rec *Recorder, method, path, body, bearer, response stri
 		if got, _ := io.ReadAll(r.Body); string(got) != body {
 			t.Errorf("application received %q, want %q", got, body)
 		}
+		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, response)
 	}))
 	r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -176,5 +179,23 @@ func TestSensitiveTypesAreCountedNotStored(t *testing.T) {
 	}
 	if e.PathParams[0].Sensitive != "account" {
 		t.Errorf("unexpected path parameter: %+v", e.PathParams[0])
+	}
+}
+
+func TestCutOffAndCompressedBodies(t *testing.T) {
+	rec := newRecorder(t, io.Discard)
+	full := `{"accounts":[{"id":"500100001001"},{"id":"500100001002"},{"id":"5001`
+	e := rec.Begin(Request{Method: "GET", Path: "/v2/me/accounts", Header: http.Header{}})
+	rec.End(e, 200, http.Header{"Content-Type": {"application/json"}}, []byte(full), 9999, false)
+	if len(e.ResponseFields) != 1 || len(e.ResponseFields[0].Values) != 2 || !e.Truncated {
+		t.Errorf("cut-off body: %+v truncated=%v", e.ResponseFields, e.Truncated)
+	}
+	var zipped bytes.Buffer
+	z := gzip.NewWriter(&zipped)
+	_, _ = z.Write([]byte(`{"accounts":[{"id":"500100001001"}]}`))
+	_ = z.Close()
+	rec.End(e, 200, http.Header{"Content-Type": {"application/json"}, "Content-Encoding": {"gzip"}}, zipped.Bytes(), zipped.Len(), false)
+	if len(e.ResponseFields) != 1 || e.ResponseFields[0].Path != "accounts[].id" {
+		t.Errorf("compressed body: %+v", e.ResponseFields)
 	}
 }

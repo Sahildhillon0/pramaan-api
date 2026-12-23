@@ -135,15 +135,15 @@ An analyst can approve, shorten or cancel an action, add a temporary exception, 
 
 ## 5. Envoy integration
 
-Checked against Envoy's `ext_proc` documentation (a 1.41.0-dev page). Confirm again against the version pinned in S0.
+Used in S2 with Envoy 1.40.2, the version pinned in S0. The configuration is in `lab/gateway/envoy.yaml`.
 
 | Setting | Plan | Reason |
 |---|---|---|
 | Request headers | Always sent | Enough for most routing, identity and path-ID checks |
-| Request body | `BUFFERED_PARTIAL`, only for routes with IDs or codes in the body | Avoid paying for every request |
-| Response body | `BUFFERED_PARTIAL`, only for ID-issuing or sensitive JSON routes | `BUFFERED` returns an error when the body exceeds the limit |
+| Request body | `BUFFERED_PARTIAL`, only for JSON requests | Avoid paying for every request |
+| Response body | `BUFFERED_PARTIAL`, only for JSON responses | `BUFFERED` returns an error when the body exceeds the limit |
 | `allow_mode_override` | On, with allowed modes restricted | Lets the guard choose body handling per route |
-| `message_timeout` | Set explicitly and tuned in S2 | The default is 200 ms, which is long for an inline check |
+| `message_timeout` | 200 ms, set explicitly | Far above the measured latency; to be lowered with enforcement in S4 |
 | `failure_mode_allow` | `true` by default, `false` on selected sensitive routes | The Envoy default is fail-closed; per-route override is supported |
 | `observability_mode` | Not used on the main path | It ignores the processor's response, so it cannot enforce |
 
@@ -206,7 +206,7 @@ Latency is measured by running the same load through (a) Envoy alone, (b) Envoy 
 |---|---|
 | S0 | Test app with a capture proxy, crAPI behind pass-through Envoy, privacy library, evaluation harness |
 | S1 | Connectors, reconciler, SQLite store, local inventory API and page |
-| S2 | Guard, Redis, PostgreSQL, ownership learner, findings page |
+| S2 | Guard beside Envoy, ownership learner, findings API and page |
 | S3 | Flow and contract learners, egress listener with mock third party |
 | S4 | Enforcement engine, overrides, rollback, kill switch |
 | S5 | Remaining connectors, dependency graph |

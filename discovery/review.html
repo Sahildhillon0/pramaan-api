@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PramaanAPI findings</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<nav><a href="/">Inventory</a><a href="/review" aria-current="page">Findings</a></nav>
+<h1>Findings</h1>
+<div class="dim" id="summary">Loading...</div>
+<div id="error" role="alert"></div>
+<div class="bar" id="filters"></div>
+<div class="scroll"><table>
+<thead><tr><th>Priority</th><th>Would do</th><th>What happened</th><th>User</th><th>API</th><th>Status</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+</main>
+<dialog id="detail"></dialog>
+<script>
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n }
+const list = items => el('ul', {}, ...items.map(i => el('li', {}, i)))
+const LEVEL = { alert: 'alert', challenge: 'ask to sign in again', rate_limit: 'slow down', block: 'block' }
+const STATUS = { open: 'open', confirmed: 'real attack', dismissed: 'false alarm', allowed: 'allowed access' }
+const short = id => id.slice(0, 11) + '...'
+const when = t => new Date(t).toLocaleString()
+let data, only = 'open'
+
+async function load() {
+  const r = await fetch('/findings')
+  const body = await r.json()
+  if (!r.ok) throw Error(body.error)
+  data = body
+  draw()
+}
+
+function draw() {
+  $('summary').textContent = `${data.findings.length} findings from ${data.decisions} requests. Watch-only mode: nothing was blocked.`
+  const count = k => data.findings.filter(f => !k || f.status === k).length
+  $('filters').replaceChildren(...[['', 'All'], ...Object.entries(STATUS)].map(([k, name]) => el('button', { ariaPressed: String(only === k), onclick: () => { only = k; draw() } }, `${name} ${count(k)}`)))
+  const shown = data.findings.filter(f => !only || f.status === only)
+  $('rows').replaceChildren(...shown.map(f => el('tr', {},
+    el('td', { className: 'num' }, f.priority.toFixed(2)),
+    el('td', { className: 'tag ' + f.level }, LEVEL[f.level]),
+    el('td', {}, el('button', { className: 'link', onclick: () => detail(f) }, f.title), el('div', { className: 'dim' }, f.summary)),
+    el('td', {}, el('code', { className: 'tag' }, short(f.identity)), el('div', { className: 'dim' }, f.role)),
+    el('td', {}, ...f.routes.map(r => el('div', {}, el('code', {}, r.route), r.label ? el('span', { className: r.label }, ' ' + r.label) : null))),
+    el('td', {}, STATUS[f.status]))))
+  if (!shown.length) $('rows').append(el('tr', {}, el('td', { colSpan: 6, className: 'dim' }, 'Nothing here.')))
+}
+
+async function review(f, status) {
+  const r = await fetch('/findings/' + f.id, { method: 'PATCH', headers: { 'X-Pramaan': '1' }, body: JSON.stringify({ status, comment: $('comment').value }) })
+  $('error').textContent = r.ok ? '' : (await r.json()).error
+  $('detail').close()
+  await load()
+}
+
+function detail(f) {
+  const reads = f.before_block == null ? 'It never reached the block level.' : `${f.before_block} records were read before it reached the block level.`
+  $('detail').replaceChildren(...[
+    el('div', { className: 'row' }, el('h1', {}, f.title), el('button', { onclick: () => $('detail').close() }, 'Close')),
+    el('p', {}, f.summary + ' ' + reads),
+    el('p', { className: 'dim' }, `${f.owasp}. Highest risk ${f.risk.toFixed(2)}, model ${f.model}, user `, el('code', {}, f.identity)),
+    el('h2', {}, 'Why it was flagged'), list(f.signals.map(s => `${s.text} (weight ${s.weight}, strength ${s.strength.toFixed(2)})`)),
+    f.learning ? el('p', { className: 'dim' }, 'Part of this is on an API with little history, where the strongest action is an alert.') : null,
+    el('h2', {}, 'Priority'), list([`risk ${f.risk.toFixed(2)}`, `sensitive data ${f.impact.data.toFixed(2)}`, `public exposure ${f.impact.exposure.toFixed(2)}`, `number of records ${f.impact.spread.toFixed(2)}`]),
+    el('h2', {}, 'Timeline'),
+    el('div', { className: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, ...['Time', 'API', 'Record', 'Risk', 'Would do', 'Status'].map(h => el('th', {}, h)))),
+      el('tbody', {}, ...f.timeline.map(t => el('tr', {}, el('td', { className: 'num' }, when(t.time)), el('td', {}, el('code', {}, t.route)), el('td', {}, el('code', { className: 'tag' }, short(t.object))), el('td', { className: 'num' }, t.risk.toFixed(2)), el('td', { className: 'tag ' + t.action }, LEVEL[t.action]), el('td', { className: 'num' }, String(t.status))))))),
+    f.requests > f.timeline.length ? el('p', { className: 'dim' }, `Showing the first ${f.timeline.length} of ${f.requests} requests.`) : null,
+    el('h2', {}, 'Your review'),
+    el('textarea', { id: 'comment', rows: 2, maxLength: 300, value: f.comment, placeholder: 'Comment', ariaLabel: 'Comment' }),
+    el('div', { className: 'bar' }, el('button', { onclick: () => review(f, 'confirmed') }, 'Real attack'), el('button', { onclick: () => review(f, 'dismissed') }, 'False alarm'),
+      el('button', { onclick: () => review(f, 'allowed') }, 'Allow this access'), f.status !== 'open' ? el('button', { onclick: () => review(f, 'open') }, 'Reopen') : null),
+    el('div', { className: 'dim' }, 'Allowed access takes effect the next time the model is trained with these reviews.')].filter(n => n))
+  $('detail').showModal()
+}
+
+load().catch(e => { $('summary').textContent = ''; $('error').textContent = 'Could not load findings: ' + e.message })
+</script>
+</body>
+</html>

@@ -82,6 +82,15 @@ class BaselineTest(unittest.TestCase):
 
 
 class LeakScanTest(unittest.TestCase):
+    def test_random_ids_and_times_are_not_leaks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.jsonl"
+            safe = '{"request_id":"bd8da9e2-b9be-4c11-b8c9-b082774019df","time":"2026-01-03T17:22:59.774019568Z"}'
+            path.write_text(safe, encoding="utf-8")
+            self.assertEqual(leakscan.scan(folder, {"774019": "otp"}), [])
+            path.write_text(safe + '{"code":"774019"}', encoding="utf-8")
+            self.assertEqual(len(leakscan.scan(folder, {"774019": "otp"})), 1)
+
     def test_finds_disguised_values_and_ignores_pseudonyms(self):
         value, key = "500100001001", bytes(range(32))
         with tempfile.TemporaryDirectory() as d:

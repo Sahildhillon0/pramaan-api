@@ -35,6 +35,15 @@ services:
     depends_on:
       crapi-web: { condition: service_healthy }
 
+  guard:
+    <<: *app
+    image: envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb
+    profiles: [guard]
+    user: "0"
+    entrypoint: ["/bin/pramaan/guard", "-listen", "0.0.0.0:9002", "-model", "/run/s2/model.json", "-vocab", "/run/s2/vocab.json",
+                 "-key", "/keys/hmac.key", "-jwks", "/run/s2/jwks.json", "-out", "/run/s2/live", "-host", "crapi.local", "-trusted-hops", "1"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro", "../../runs/s2-crapi:/run/s2"]
+
   crapi-web:
     <<: *app
     image: crapi/crapi-web:latest@sha256:b27d246c646bd33898e7d1d2095b6e7576c0993a7b81a73aa7386929493d7151

@@ -6,7 +6,7 @@ USERS = [("adam007@example.com", "adam007!123"), ("pogba006@example.com", "pogba
          ("test@example.com", "Test!123"), ("admin@example.com", "Admin!123")]
 
 
-def replay(base):
+def replay(base, users=USERS):
     sent = 0
 
     def call(method, path, source, token=None, body=None):
@@ -26,7 +26,7 @@ def replay(base):
         except ValueError:
             return {}
 
-    for n, (email, password) in enumerate(USERS):
+    for n, (email, password) in enumerate(users):
         ip = f"10.60.0.{n + 1}"
         token = call("POST", "/identity/api/auth/login", ip, body={"email": email, "password": password}).get("token")
         call("GET", "/identity/api/v2/user/dashboard", ip, token)

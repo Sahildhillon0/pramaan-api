@@ -4,37 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PramaanAPI inventory</title>
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#12151a);--card:light-dark(#fff,#1b2027);--ink:light-dark(#1a2230,#e6eaf0);--dim:light-dark(#5b6675,#9aa6b5);--line:light-dark(#dfe3e9,#2d343e);--accent:light-dark(#1f5fbf,#7fb0ff);
---zombie:light-dark(#b3261e,#ff8a80);--shadow:light-dark(#9a5700,#ffb95c);--deprecated:light-dark(#6b5b00,#dcc65a);--documented:light-dark(#1d6f42,#7ed6a2);--other:light-dark(#4f5b6b,#a9b5c4)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
-main{max-width:1240px;margin:auto;padding:24px 20px 60px}
-h1{font-size:22px;margin:0}h2{font-size:16px;margin:28px 0 8px}
-.dim{color:var(--dim)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px;align-items:center}
-button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
-button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-input{flex:1;min-width:200px}
-.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
-table{border-collapse:collapse;width:100%}
-th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-size:13px;color:var(--dim);font-weight:600}tr:last-child td{border:0}
-code{font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
-.tag{font-weight:600;white-space:nowrap}
-.zombie{color:var(--zombie)}.shadow{color:var(--shadow)}.deprecated{color:var(--deprecated)}.documented{color:var(--documented)}.unconfirmed,.partner,.internal,.outbound{color:var(--other)}
-.link{background:none;border:0;padding:0;text-align:left;color:var(--accent)}
-.num{font-variant-numeric:tabular-nums}
-dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(760px,94vw);padding:22px}
-dialog::backdrop{background:#0007}
-ul{margin:6px 0;padding-left:20px}
-.row{display:flex;justify-content:space-between;gap:12px;align-items:start}
-#error{color:var(--zombie)}
-</style>
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <main>
+<nav><a href="/" aria-current="page">Inventory</a><a href="/review">Findings</a></nav>
 <h1>API inventory</h1>
 <div class="dim" id="summary">Loading...</div>
 <div id="error" role="alert"></div>

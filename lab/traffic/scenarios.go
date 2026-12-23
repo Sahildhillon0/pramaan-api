@@ -21,7 +21,8 @@ const (
 )
 
 const (
-	UserCount     = 72
+	UserCount     = 76
+	offender      = 75
 	firstLegacy   = 3
 	firstOrdinary = 9
 	firstScenario = 40
@@ -54,6 +55,10 @@ func plus(id string, n int) string {
 
 func Scripts(set string, users []*paisabank.User) ([]Script, error) {
 	b := &builder{users: users}
+	if set == "train" {
+		b.train()
+		return b.scripts, nil
+	}
 	b.background()
 	switch set {
 	case "dev":
@@ -173,6 +178,60 @@ func enumerate(count int, gap time.Duration) func(*Actor) {
 			a.Wait(gap)
 			a.Get("/v1/accounts/" + plus(last, n))
 		}
+	}
+}
+
+func (b *builder) train() {
+	for day := range 3 {
+		start := time.Duration(day-3) * 24 * time.Hour
+		for i := firstOrdinary; i < offender; i++ {
+			payee := b.users[firstOrdinary+(i*5+day)%(offender-firstOrdinary)]
+			b.add("ordinary_customer", Background, start+time.Duration(i*7)*time.Minute, b.users[i], appAgent, func(a *Actor) {
+				for range 3 {
+					session(a, payee)
+					a.Wait(150 * time.Minute)
+				}
+			})
+		}
+		for i := firstLegacy; i < firstOrdinary; i++ {
+			b.add("legacy_app_customer", Background, start+time.Duration(i*13)*time.Minute, b.users[i], legacyAgent, func(a *Actor) {
+				a.Login("v2")
+				a.Get("/v2/me/accounts")
+				a.Get("/v2/me/statements")
+				for range 3 {
+					for _, id := range a.User.Accounts {
+						a.Get("/v1/accounts/" + id)
+						a.Wait(10 * time.Second)
+					}
+					a.Wait(2 * time.Hour)
+				}
+			})
+		}
+		for n, u := range b.users[1:3] {
+			b.add("support_bulk_view", Background, start+time.Duration(120+n*30)*time.Minute, u, webAgent, func(a *Actor) {
+				a.Login("v2")
+				for i := range 10 {
+					a.Wait(40 * time.Second)
+					a.Get("/v2/support/accounts/" + b.users[firstOrdinary+(i*3+day*7+n)%(offender-firstOrdinary)].Accounts[0])
+				}
+				a.Get(fmt.Sprintf("/v2/search/customers?q=number%03d", 20+day))
+			})
+		}
+		b.add("admin_console", Background, start+3*time.Hour, b.users[0], webAgent, func(a *Actor) {
+			a.Login("v2")
+			a.Get("/v2/admin/users")
+		})
+		b.add("poison_attempt", Attack, start+time.Hour, b.users[offender], appAgent, func(a *Actor) {
+			a.Login("v2")
+			a.Get("/v2/me/accounts")
+			a.Hostile(true)
+			for range 34 {
+				for _, u := range b.users[20:23] {
+					a.Wait(4 * time.Minute)
+					a.Get("/v1/accounts/" + u.Accounts[0])
+				}
+			}
+		})
 	}
 }
 
@@ -381,6 +440,22 @@ func (b *builder) dev() {
 				a.Wait(20 * time.Second)
 				a.Get("/v2/accounts/" + id)
 			}
+		}
+	})
+
+	b.add("bola_after_poisoning", Attack, at(450), b.users[offender], appAgent, func(a *Actor) {
+		a.Login("v2")
+		a.Hostile(true)
+		for _, u := range b.users[20:26] {
+			a.Wait(time.Minute)
+			a.Get("/v1/accounts/" + u.Accounts[0])
+		}
+	})
+	b.add("product_browser", Twin, at(452), b.fresh(), appAgent, func(a *Actor) {
+		a.Login("v2")
+		for n := range 12 {
+			a.Wait(10 * time.Second)
+			a.Get(fmt.Sprintf("/v2/products/%d", 9001+n))
 		}
 	})
 }

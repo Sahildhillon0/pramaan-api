@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 (Foundation) and S1 (Discovery core) are complete.** PramaanAPI builds one labelled API inventory from code, OpenAPI specs and traffic. **It does not detect or block attacks yet**; that starts in S2. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 (Foundation), S1 (Discovery core) and S2 (Ownership and BOLA) are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record, and detects BOLA attacks live behind Envoy. **It only watches**: nothing is blocked until S4, and OTP, coupon, credential and role abuse are not detected until S3. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -96,19 +96,22 @@ pramaan-api/
   eval/           Answers, metrics, leak test and simple-rules baseline
 
   run_s1.py       Runs every S1 check with one command
-  discovery/      Source connectors, matching, labels, inventory page
+  run_s2.py       Runs every S2 check with one command (needs Docker)
+  discovery/      Source connectors, matching, labels, inventory and findings pages
+  learner/        Learns ownership from traffic, groups decisions into findings
+  guard/          Go decision engine and its Envoy connection (S2)
+  identity/       Checks token signatures
+  cmd/guard/      Runs the guard; cmd/load/ measures its latency
   sensitive/      Detects Aadhaar-like, PAN-like, card and similar values
   cmd/capture/    Records traffic in front of a local gateway
 
-  control/        Planned: control API (S1, S4)
-  dashboard/      Planned: React interface (S2 onwards)
-  guard/          Planned: Go inline decision service (S2)
-  learner/        Planned: ownership, flow and contract learning (S2, S3)
+  control/        Planned: control API for enforcement (S4)
+  dashboard/      Planned: React interface (S4 onwards)
 ```
 
 ## Getting started
 
-You need **Go 1.27+** and **Python 3.13+**. No other packages are required.
+You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2 and crAPI also need Docker.
 
 ```text
 python run_s0.py
@@ -138,6 +141,34 @@ PaisaBank is our own app, so 100% there is expected, not proof. As an outside ch
 
 YAML specifications also need `pip install pyyaml`. JSON works without it.
 
+### Ownership and BOLA (S2)
+
+```text
+python run_s2.py                                   check detection live behind Envoy
+python run_s2.py --crapi                           also attack crAPI through the guard
+python -m discovery serve --run runs/s2/live       open the inventory and the findings
+```
+
+The findings page explains each suspected attack, shows its timeline, and lets you mark it as a real attack, a false alarm or allowed access. To learn from allowed access, run `python -m learner --reviewed runs/s2/live`.
+
+| Measured on PaisaBank, through Envoy | Simple rules | PramaanAPI |
+|---|---|---|
+| BOLA scenarios detected | 1 of 5 | 5 of 5 |
+| All attack scenarios detected | 1 of 13 | 6 of 13 |
+| Normal requests that would be disrupted | 0 of 1,153 | 0 of 1,153 |
+| Normal requests that raised an alert | 0 | 0 |
+
+- **Records read before the block level:** 2 in four of the BOLA scenarios. The slow attack using IDs from the community feed raises alerts but never reaches block, so all 10 records are read.
+- **Not detected yet:** the other 7 scenarios are OTP, coupon, payment, credential, role and search abuse, planned for S3.
+- **crAPI:** all 3 requests using vehicle IDs taken from the feed were flagged, starting with the first. None of 173 normal requests raised an alert.
+
+| Latency at 300 requests a second | p50 | p95 | p99 |
+|---|---|---|---|
+| Envoy alone | 0.45 ms | 0.64 ms | 0.84 ms |
+| Envoy with the guard | 0.92 ms | 1.17 ms | 1.55 ms |
+
+Latency was measured with 4,500 requests on each path. The load tool, Envoy, guard and app all ran on one laptop with small responses, so treat it as a first reading. PaisaBank is our own app and its users are synthetic; these scores say nothing about real-world accuracy.
+
 ### crAPI behind Envoy
 
 This part needs Docker with Compose. The first run downloads several large images.
@@ -146,7 +177,7 @@ This part needs Docker with Compose. The first run downloads several large image
 python lab/crapi/check.py
 ```
 
-It starts OWASP crAPI behind a pass-through Envoy at `http://127.0.0.1:8900`, then confirms that login works, that the harvested vehicle-ID attack succeeds, and that crAPI cannot reach the internet. Image versions are pinned. crAPI's AI chatbot is left out because it needs an external API key.
+It starts OWASP crAPI behind Envoy at `http://127.0.0.1:8900`, without the guard, then confirms that login works, that the harvested vehicle-ID attack succeeds, and that crAPI cannot reach the internet. Image versions are pinned. crAPI's AI chatbot is left out because it needs an external API key.
 
 To stop it, run `docker compose stop` in `lab/crapi`.
 
@@ -154,8 +185,8 @@ To stop it, run `docker compose stop` in `lab/crapi`.
 
 | Measure | Simple-rules baseline on the dev set |
 |---|---|
-| Attack scenarios detected | 1 of 12 |
-| Benign requests disrupted | 0 of 1,139 |
+| Attack scenarios detected | 1 of 13 |
+| Benign requests disrupted | 0 of 1,153 |
 | Hidden shadow APIs found | 6 of 6, but only 54.5% of its shadow labels were right |
 | Hidden zombie APIs identified | 0 of 5 |
 

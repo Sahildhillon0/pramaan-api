@@ -8,6 +8,10 @@ from urllib.parse import quote
 JWT = re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 
 
+# random digits in a timestamp or request id can equal a planted OTP
+STAMP = re.compile(r'"request_id": ?"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"|"\d{4}-\d\d-\d\dt\d\d:\d\d:\d\d(\.\d{1,9})?(z|[+-]\d\d:\d\d)"')
+
+
 def forms(value):
     raw = value.encode()
     yield "raw", value
@@ -33,8 +37,30 @@ def load_needles(private_dir, traffic_set):
     return needles
 
 
+def one_pattern(words):
+    # shared prefixes are tested once, much faster than a flat list
+    tree = {}
+    for w in words:
+        node = tree
+        for c in w:
+            node = node.setdefault(c, {})
+        node[""] = {}
+
+    def build(node):
+        tail = ""
+        while len(node) == 1 and "" not in node:
+            [(c, node)] = node.items()
+            tail += re.escape(c)
+        options = [re.escape(c) + build(n) for c, n in node.items() if c]
+        if not options:
+            return tail
+        return f"{tail}(?:{'|'.join(options)}){'?' if '' in node else ''}"
+
+    return re.compile(build(tree))
+
+
 def scan(root, needles):
-    pattern = re.compile("|".join(re.escape(n) for n in sorted(needles, key=len, reverse=True)))
+    pattern = one_pattern(needles)
     found = []
     files = [p for p in sorted(Path(root).rglob("*")) if p.is_file()]
     if not files:
@@ -42,7 +68,7 @@ def scan(root, needles):
     for path in files:
         with open(path, encoding="utf-8", errors="replace") as f:
             for number, line in enumerate(f, 1):
-                kinds = {needles[m] for m in pattern.findall(line.lower())}
+                kinds = {needles[m] for m in pattern.findall(STAMP.sub('""', line.lower()))}
                 if JWT.search(line):
                     kinds.add("access token")
                 found += [(str(path), number, kind) for kind in sorted(kinds)]

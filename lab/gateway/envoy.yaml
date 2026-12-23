@@ -1,0 +1,73 @@
+static_resources:
+  listeners:
+    - name: guarded
+      address: { socket_address: { address: 0.0.0.0, port_value: 10000 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: guarded
+                use_remote_address: true
+                preserve_external_request_id: true
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                route_config: &routes
+                  request_headers_to_remove: [x-lab-time]
+                  virtual_hosts:
+                    - name: paisabank
+                      domains: ["*"]
+                      routes:
+                        - match: { prefix: / }
+                          route: { cluster: paisabank, timeout: 15s }
+                http_filters:
+                  - name: envoy.filters.http.ext_proc
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExternalProcessor
+                      grpc_service: { envoy_grpc: { cluster_name: guard } }
+                      failure_mode_allow: true
+                      allow_mode_override: true
+                      message_timeout: 0.2s
+                      processing_mode: { request_header_mode: SEND, response_header_mode: SEND, request_body_mode: NONE, response_body_mode: NONE }
+                  - &router
+                    name: envoy.filters.http.router
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+    - name: plain
+      address: { socket_address: { address: 0.0.0.0, port_value: 10001 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: plain
+                use_remote_address: true
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: REJECT_REQUEST
+                route_config: *routes
+                http_filters: [*router]
+  clusters:
+    - name: paisabank
+      type: STRICT_DNS
+      connect_timeout: 1s
+      load_assignment:
+        cluster_name: paisabank
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: paisabank, port_value: 8080 } } }
+    - name: guard
+      type: STRICT_DNS
+      connect_timeout: 0.2s
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: guard
+        endpoints:
+          - lb_endpoints:
+              - endpoint: { address: { socket_address: { address: guard, port_value: 9002 } } }
+admin:
+  address: { socket_address: { address: 127.0.0.1, port_value: 9901 } }

@@ -36,6 +36,8 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-26](#iss-26-capture-does-not-run-inside-envoy-yet) | Capture does not run inside Envoy yet | Medium | S2 |
 | [ISS-27](#iss-27-rare-routes-are-hard-to-name-without-code) | Rare routes are hard to name without code | High | S5 |
 | [ISS-28](#iss-28-discovery-scores-come-from-our-own-app) | Discovery scores come from our own app | High | S1 |
+| [ISS-29](#iss-29-slow-harvested-id-attacks-only-raise-alerts) | Slow harvested-ID attacks only raise alerts | High | S4 |
+| [ISS-30](#iss-30-detection-needs-the-owner-in-training) | Detection needs the owner in training | High | S3 |
 
 ---
 
@@ -114,6 +116,7 @@ crAPI's community feed returns other users' vehicle IDs, so an ID's presence in 
 
 **Plan:** classify relationships per response field ([D-03](DECISION.md#d-03-seeing-an-id-does-not-prove-ownership)).
 **Done when:** the vehicle-location attack is detected and normal use of the feed is not.
+**Closed on 23 December 2026:** both the PaisaBank and crAPI attacks are detected, and reading the feed raises nothing.
 
 ### ISS-02: Legitimate IDs from outside the API
 
@@ -122,6 +125,7 @@ A user may receive a record through an email link, QR code, notification or fami
 **Plan:** one event raises at most an alert; learn explicit share routes as `GRANTED`; let analysts mark share patterns.
 **Done when:** the shared-link benign twin is never challenged, limited or blocked.
 **Limit:** strict mode would refuse these users, so it must not be used on routes that support sharing.
+**Progress in S2:** the shared-link twin passes, and an analyst can mark a finding as allowed access, which becomes `GRANTED` after the next training. Share routes are not learned automatically yet.
 
 ### ISS-03: Support and admin users look like attackers
 
@@ -129,6 +133,7 @@ Support staff legitimately open many customers' records.
 
 **Plan:** compare with the same role, use contracts and require a trusted role source. Do not exempt staff fully, because their accounts can also be stolen.
 **Done when:** normal support work passes and unusual bulk access by the same role is still detected.
+**Closed on 23 December 2026:** normal support work raises no alert, and a unit test confirms that access beyond twice the role's usual day is flagged.
 
 ### ISS-04: An attack can teach false ownership
 
@@ -136,6 +141,7 @@ If a stolen record's response is learned normally, the attacker becomes its appa
 
 **Plan:** ignore echoed IDs, quarantine suspicious responses and delay learning ([D-13](DECISION.md#d-13-learn-only-from-trusted-delayed-events)).
 **Done when:** repeating an attack 100 times does not lower its score.
+**Progress in S2:** 100 repeats do not lower the score, in the guard or in training. One gap remains: if the real owner never appears in training, an attacker who alone returns to the same one or two records can earn a weak ownership edge. Delayed learning is not built yet; training is a separate offline step.
 
 ### ISS-05: Hashing hides sequential IDs
 
@@ -143,6 +149,7 @@ After hashing, 1002 and 1003 no longer look related.
 
 **Plan:** calculate a step category in memory, then discard the raw value.
 **Done when:** ID stepping is detected and the leak test still passes.
+**Closed on 23 December 2026:** steps are detected and the leak test passes.
 
 ### ISS-06: Large or compressed responses
 
@@ -150,6 +157,7 @@ Partial buffering can cut JSON short, and compressed bodies cannot be read direc
 
 **Plan:** use a parser that accepts incomplete JSON, handle common compression with strict size limits, and mark missing data unknown.
 **Done when:** large and compressed responses reach the client unchanged and never create false evidence.
+**Progress in S2:** cut-off and gzip bodies are read safely, and a cut-off list marks ownership as incomplete. Brotli and other encodings are marked unreadable. A large-response test through Envoy is still missing.
 
 ### ISS-07: Forged or shared identities
 
@@ -157,6 +165,7 @@ If a token's signature is not checked, an attacker can pretend to be the owner. 
 
 **Plan:** verify signatures where keys are available; mark others unverified and prevent them from building ownership.
 **Done when:** a forged token cannot gain ownership or damage the real user's baseline.
+**Progress in S2:** signatures are checked for HS256 and RS256 tokens, and unverified users cannot build ownership. A forged token that the application accepts is recorded as unverified but raises no finding yet; that belongs to S3.
 
 ### ISS-14: Outbound calls may be invisible
 
@@ -201,6 +210,7 @@ The problem statement requires every decision to be logged, but waiting for a da
 
 **Plan:** use an asynchronous stream, a bounded local spool and a loss counter.
 **Done when:** request and decision counts match during the load test, and a forced overflow raises an alert.
+**Progress in S2:** the log never delays a request, counts any loss and alerts on it. All requests in the load test were logged. If the queue fills up, decisions are lost rather than spooled to disk.
 
 ## Privacy and delivery
 
@@ -232,6 +242,7 @@ Envoy passes crAPI traffic through, but capture is still a separate Go proxy use
 
 **Plan:** keep the event format fixed and connect the same code to Envoy through `ext_proc` in S2. Publish no latency figure before then.
 **Done when:** the same scenarios give the same events through Envoy.
+**Closed on 23 December 2026:** events and decisions are identical through Envoy and the lab proxy.
 
 ### ISS-27: Rare routes are hard to name without code
 
@@ -246,6 +257,20 @@ The same author wrote PaisaBank, its answers and the scanner. crAPI already expo
 
 **Plan:** a teammate adds hidden APIs without telling the author; test another application; use the development set when it arrives.
 **Done when:** scores are reported on at least one estate the author did not write, with known answers.
+
+### ISS-29: Slow harvested-ID attacks only raise alerts
+
+In PaisaBank, users open their own profile without it first appearing in a self-only list. Only some of that traffic can be explained by ownership, so the route's privacy score is 0.58 and the risk stays below the challenge level. The attack is detected, but all 10 records would be read even with enforcement on.
+
+**Plan:** use contracts from S3 to mark a route as private, or let an analyst do so.
+**Done when:** the harvested-ID scenario reaches at least rate-limit without disrupting its benign twin.
+
+### ISS-30: Detection needs the owner in training
+
+Training and test traffic contain the same synthetic users, because ownership can only be learned from users who have been seen. A new user's own records are learned live, but a victim who has never been seen has no known owner, which lowers the score. Detection quality therefore depends on how much normal traffic was recorded.
+
+**Plan:** measure detection with part of the victims missing from training, and report the difference.
+**Done when:** the evaluation includes unseen victims.
 
 ## Adding an issue
 

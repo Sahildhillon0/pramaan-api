@@ -1,0 +1,39 @@
+name: pramaan-gateway
+
+x-image: &image envoyproxy/envoy:v1.40.2@sha256:8de97e654644827d62afdbf7e1d3dc9fee01a8690d410dd1c63a30dc6b6cecbb
+
+services:
+  envoy:
+    image: *image
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "warning"]
+    ports: ["127.0.0.1:8920:10000"]
+    volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    networks: [isolated, edge]
+    depends_on: [paisabank, guard]
+
+  paisabank:
+    image: *image
+    user: "0"
+    entrypoint: ["/bin/pramaan/lab", "-serve", "0.0.0.0:8080", "-shared-key", "/keys/signing.key"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro"]
+    networks: [isolated]
+
+  guard:
+    image: *image
+    user: "0"
+    entrypoint: ["/bin/pramaan/guard", "-listen", "0.0.0.0:9002", "-model", "/run/s2/model.json", "-vocab", "/run/s2/vocab.json",
+                 "-key", "/keys/hmac.key", "-shared-key", "/keys/signing.key", "-partners", "/keys/partners.json", "-out", "/run/s2/live", "-host", "api.paisabank.local", "-lab-time", "-trusted-hops", "1"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro", "../../runs/s2:/run/s2"]
+    networks: [isolated]
+
+  load:
+    image: *image
+    profiles: [load]
+    user: "0"
+    entrypoint: ["/bin/pramaan/load"]
+    volumes: ["../../runs/bin:/bin/pramaan:ro"]
+    networks: [isolated]
+
+networks:
+  isolated: { internal: true }
+  edge: {}

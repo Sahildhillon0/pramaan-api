@@ -24,6 +24,7 @@ A record of important choices, why they were made and what they cost.
 | [D-16](#d-16-one-pseudonym-domain-for-all-object-ids) | One pseudonym domain for all object IDs | Proposed | S2 |
 | [D-17](#d-17-sqlite-and-a-plain-page-for-s1) | SQLite and a plain page for S1 | Proposed | S2 |
 | [D-18](#d-18-hide-unknown-path-words) | Hide unknown path words | Proposed | S2 |
+| [D-19](#d-19-one-guard-in-memory-until-s4) | One guard, in memory, until S4 | Proposed | S4 |
 
 ---
 
@@ -176,7 +177,7 @@ A record of important choices, why they were made and what they cost.
 
 **Context.** [D-12](#d-12-postgresql-and-redis-only) planned PostgreSQL, and the dashboard was planned in React.
 
-**Decision.** Use SQLite and one plain HTML page for S1. Move to PostgreSQL, Redis and React in S2, when the guard needs shared state and live findings.
+**Decision.** Use SQLite and one plain HTML page for S1. The move to PostgreSQL, Redis and React was first planned for S2 and is now S4 ([D-19](#d-19-one-guard-in-memory-until-s4)).
 
 **Consequences.** S1 runs without Docker or extra packages. Storage sits behind one small class, so only that class should need to change. The page works only on the local machine and has no user accounts yet.
 
@@ -187,3 +188,11 @@ A record of important choices, why they were made and what they cost.
 **Decision.** Keep a path word only if it appears in code or specs, or once five different callers have used it. Otherwise store a pseudonym.
 
 **Consequences.** Names in paths stay private. The cost is that a rarely used route missing from both code and specs appears as `/v2/{word}`. The API is still reported, but several such routes can look like one. A name that five callers visit would be revealed.
+
+## D-19: One guard, in memory, until S4
+
+**Context.** S2 only watches. There is one guard, and no action to share or undo.
+
+**Decision.** The guard loads a model file when it starts, keeps recent activity in memory and writes decisions to a file. PostgreSQL, Redis and React wait until S4, when actions, overrides and rollback need shared, lasting state.
+
+**Consequences.** S2 is simpler and quicker to test. Restarting the guard forgets the last 24 hours of activity, and a new model needs a restart. Neither is acceptable once the guard enforces, so both are part of S4.

@@ -6,6 +6,7 @@ from pathlib import Path
 from discovery import engine
 from discovery.server import make_server
 from discovery.store import Store
+from learner.live import Live
 
 
 def main():
@@ -37,7 +38,7 @@ def main():
     counts = Counter(a["label"] for a in inventory["apis"])
     print(f"{estate['name']}: {len(inventory['apis'])} APIs, " + ", ".join(f"{n} {k}" for k, n in counts.most_common()))
     if args.command == "serve":
-        server = make_server(store, rebuild, args.port)
+        server = make_server(store, rebuild, args.port, Live(run / "output/decisions.jsonl", store))
         print(f"Open http://127.0.0.1:{args.port} (Ctrl+C to stop)")
         try:
             server.serve_forever()

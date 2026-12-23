@@ -1,0 +1,17 @@
+{
+  "families": [["/v1/accounts/{integer}", "/v*/accounts/{}"], ["/api/v2.7/user/login", "/api/v*/user/login"], ["/partner/settlements", "/partner/settlements"]],
+  "nouns": [
+    ["/v2/me/accounts", "accounts[].id", "account"],
+    ["/v1/customers/{integer}", "accountIds[]", "account"],
+    ["/v2/statements/{integer}", "accountNo", "account"],
+    ["/v2/statements/{integer}", "id", "statement"],
+    ["/v2/community/posts", "posts[].author.profileId", "profile"],
+    ["/identity/api/v2/vehicle/vehicles", "[].uuid", "vehicle"],
+    ["/community/api/v2/community/posts/recent", "posts[].author.vehicleid", "vehicle"],
+    ["/workshop/api/shop/orders", "id", "order"],
+    ["/workshop/api/shop/orders", "product_id", "product"],
+    ["/v2/transfers", "from", "from"],
+    ["/v2/search/companies", "companies[].id", "company"],
+    ["/v2/address", "address.id", "address"]
+  ]
+}

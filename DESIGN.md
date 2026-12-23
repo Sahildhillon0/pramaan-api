@@ -156,7 +156,9 @@ The key lesson from OWASP crAPI is that **seeing an ID is not owning it**. Its `
 exclusivity = objects seen by exactly one identity / all objects seen in that field
 ```
 
-High exclusivity over enough identities suggests a self-only field such as `/me/accounts`. Low exclusivity suggests a feed. Fields without enough data create only `MENTIONED` edges.
+High exclusivity over enough identities suggests a self-only field such as `/me/accounts`. Low exclusivity suggests a feed. Fields without enough data create only `MENTIONED` edges. At least five identities are needed to judge a field.
+
+**Repeated use.** Some records never appear in a self-only field. If one user alone returns to at most two such records in separate sessions, a weaker `OWNS` edge (confidence 0.6) is created. This has a known risk, described in [ISS-04](ISSUES.md#iss-04-an-attack-can-teach-false-ownership).
 
 **Poisoning protection:**
 
@@ -174,7 +176,9 @@ Any user may open `/products/{id}`, so missing ownership means nothing there. Ea
 route_privacy = share of trusted past accesses where the caller owned or was granted the object
 ```
 
-It is calculated from routes with sufficient ownership coverage and multiplies the BOLA score. A public catalogue has a value near 0.
+It is calculated from routes with sufficient ownership coverage and multiplies the BOLA score. A public catalogue has a value near 0. A route used by fewer than five identities is still learning, so its strongest action is `alert`.
+
+**Staff.** Roles listed as staff in the estate file are compared with their own role. Opening up to twice the largest daily number seen in training is normal; beyond that the usual scoring applies.
 
 ### 4.5 Volume and timing
 
@@ -304,7 +308,7 @@ Every finding shows a plain-language reason, contributing signals and weights, p
 **Guard rails**
 
 - One event cannot exceed `alert`, except on routes explicitly set to strict mode.
-- Block needs at least two independent signal types.
+- Block needs at least two independent signal types besides missing ownership.
 - Learning routes cannot exceed `alert`.
 - If the application does not support a challenge, use rate-limit instead.
 - Repeated abuse can double the expiry, up to 24 hours. A person must approve anything longer.

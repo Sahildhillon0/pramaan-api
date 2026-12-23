@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"pramaan/identity"
 	"pramaan/lab/token"
 	"pramaan/privacy"
 	"pramaan/sensitive"
@@ -26,6 +28,7 @@ const (
 	maxLastSteps = 10000
 	maxWords     = 10000
 	minCallers   = 5
+	maxDepth     = 64
 )
 
 type Param struct {
@@ -73,13 +76,14 @@ type Event struct {
 }
 
 type Recorder struct {
-	Pseudonyms  *privacy.Pseudonymiser
-	TokenSecret []byte
-	Partners    map[string]string
-	Host        string
-	Out         io.Writer
-	Vocabulary  map[string]bool
-	Words       io.Writer
+	Pseudonyms    *privacy.Pseudonymiser
+	Tokens        identity.Verifier
+	Before, After func(*Event)
+	Partners      map[string]string
+	Host          string
+	Out           io.Writer
+	Vocabulary    map[string]bool
+	Words         io.Writer
 
 	LeakForTest bool
 
@@ -119,6 +123,65 @@ func (t *tee) Write(p []byte) (int, error) {
 	return t.ResponseWriter.Write(p)
 }
 
+type Request struct {
+	ID, Time, Method, Path, Host string
+	Query                        url.Values
+	Header                       http.Header
+	Source                       string
+	Body                         []byte
+	Truncated                    bool
+}
+
+func (rec *Recorder) Begin(r Request) *Event {
+	e := &Event{RequestID: r.ID, Time: r.Time, Method: r.Method, Host: r.Host,
+		Client: rec.Pseudonyms.Pseudonym(privacy.DomainClient, r.Header.Get("User-Agent")),
+		Source: rec.Pseudonyms.Pseudonym(privacy.DomainSource, r.Source), Truncated: r.Truncated}
+	if e.Time == "" {
+		e.Time = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	e.Identity, e.Auth = rec.identify(r.Header)
+	actor := e.Identity.ID
+	if actor == "" {
+		actor = e.Source
+	}
+	e.Path, e.PathParams = rec.template(actor, r.Method, r.Path)
+	if rec.LeakForTest {
+		e.Path = r.Path
+	}
+	e.Query = rec.query(actor, r.Method+" "+e.Path, r.Query)
+	e.RequestFields, _ = rec.fields(r.Body)
+	return e
+}
+
+func (rec *Recorder) End(e *Event, status int, header http.Header, body []byte, size int, truncated bool) {
+	e.Status, e.ResponseBytes = status, size
+	e.Deprecated = header.Get("Deprecation") != ""
+	if at, err := http.ParseTime(header.Get("Sunset")); err == nil {
+		e.Sunset = at.UTC().Format(time.DateOnly)
+	}
+	if header.Get("Content-Encoding") == "gzip" {
+		body = unzip(body)
+	}
+	if !IsJSON(header) {
+		return
+	}
+	fields, complete := rec.fields(body)
+	e.ResponseFields, e.Truncated = fields, e.Truncated || truncated || !complete
+}
+
+func IsJSON(h http.Header) bool {
+	return strings.Contains(strings.ToLower(h.Get("Content-Type")), "json")
+}
+
+func unzip(body []byte) []byte {
+	r, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		return nil
+	}
+	plain, _ := io.ReadAll(io.LimitReader(r, maxInspect))
+	return plain
+}
+
 func (rec *Recorder) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		head, _ := io.ReadAll(io.LimitReader(r.Body, maxInspect+1))
@@ -126,51 +189,27 @@ func (rec *Recorder) Wrap(next http.Handler) http.Handler {
 			io.Reader
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(head), r.Body), r.Body}
-
-		e := Event{
-			RequestID: r.Header.Get("X-Request-Id"),
-			Time:      r.Header.Get("X-Lab-Time"),
-			Method:    r.Method,
-			Host:      rec.Host,
-			Client:    rec.Pseudonyms.Pseudonym(privacy.DomainClient, r.UserAgent()),
-		}
-		if e.Time == "" {
-			e.Time = time.Now().UTC().Format(time.RFC3339Nano)
-		}
-		r.Header.Del("X-Lab-Time")
 		source := r.Header.Get("X-Forwarded-For")
 		if source == "" {
 			source, _, _ = net.SplitHostPort(r.RemoteAddr)
 		}
-		e.Source = rec.Pseudonyms.Pseudonym(privacy.DomainSource, source)
-		e.Identity, e.Auth = rec.identify(r)
-
-		actor := e.Identity.ID
-		if actor == "" {
-			actor = e.Source
+		e := rec.Begin(Request{ID: r.Header.Get("X-Request-Id"), Time: r.Header.Get("X-Lab-Time"), Method: r.Method, Path: r.URL.Path,
+			Host: rec.Host, Query: r.URL.Query(), Header: r.Header, Source: source, Body: head, Truncated: len(head) > maxInspect})
+		r.Header.Del("X-Lab-Time")
+		if rec.Before != nil {
+			rec.Before(e)
 		}
-		e.Path, e.PathParams = rec.template(actor, r.Method, r.URL.Path)
-		if rec.LeakForTest {
-			e.Path = r.URL.Path
-		}
-		e.Query = rec.query(r.URL.Query())
-		e.RequestFields = rec.fields(head)
-
 		t := &tee{ResponseWriter: w}
 		next.ServeHTTP(t, r)
-
-		e.Status, e.ResponseBytes = t.status, t.size
-		e.Deprecated = w.Header().Get("Deprecation") != ""
-		if at, err := http.ParseTime(w.Header().Get("Sunset")); err == nil {
-			e.Sunset = at.UTC().Format(time.DateOnly)
+		rec.End(e, t.status, w.Header(), t.body.Bytes(), t.size, t.size > maxInspect)
+		if rec.After != nil {
+			rec.After(e)
 		}
-		e.ResponseFields = rec.fields(t.body.Bytes())
-		e.Truncated = len(head) > maxInspect || t.size > maxInspect
-		rec.write(e)
+		rec.Write(e)
 	})
 }
 
-func (rec *Recorder) write(e Event) {
+func (rec *Recorder) Write(e *Event) {
 	line, err := json.Marshal(e)
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
@@ -182,15 +221,18 @@ func (rec *Recorder) write(e Event) {
 	}
 }
 
-func (rec *Recorder) identify(r *http.Request) (Identity, string) {
-	if raw, ok := token.FromHeader(r.Header.Get("Authorization")); ok {
-		c, err := token.Verify(rec.TokenSecret, raw)
+func (rec *Recorder) identify(h http.Header) (Identity, string) {
+	if raw, ok := token.FromHeader(h.Get("Authorization")); ok {
+		if rec.Tokens == nil {
+			return Identity{Kind: "unverified"}, "bearer"
+		}
+		c, err := rec.Tokens.Verify(raw)
 		if err != nil {
 			return Identity{Kind: "unverified"}, "bearer"
 		}
 		return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, c.Subject), Kind: "user", Role: c.Role, Verified: true}, "bearer"
 	}
-	if key := r.Header.Get("X-API-Key"); key != "" {
+	if key := h.Get("X-API-Key"); key != "" {
 		name, ok := rec.Partners[key]
 		if !ok {
 			return Identity{Kind: "unverified"}, "api_key"
@@ -203,6 +245,7 @@ func (rec *Recorder) identify(r *http.Request) (Identity, string) {
 var (
 	reInteger = regexp.MustCompile(`^\d+$`)
 	reUUID    = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	reLabID   = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 	reEmail   = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 	reDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	reToken   = regexp.MustCompile(`^[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*$`)
@@ -210,6 +253,14 @@ var (
 	reVersion = regexp.MustCompile(`^v\d{1,2}(\.\d{1,2})?$`)
 	reKey     = regexp.MustCompile(`^[A-Za-z_][A-Za-z_-]{0,39}\d{0,2}$`)
 )
+
+// clients can put anything in X-Request-Id, so only a UUID is kept as it is
+func (rec *Recorder) SafeID(id string, lab bool) string {
+	if reUUID.MatchString(id) || (lab && reLabID.MatchString(id)) {
+		return id
+	}
+	return "req-" + rec.Pseudonyms.Pseudonym(privacy.DomainSource, id)
+}
 
 func class(s string) string {
 	switch {
@@ -344,26 +395,29 @@ func cleanKey(k string) string {
 	return "{key}"
 }
 
-var secretNames = []string{"password", "passwd", "pin", "otp", "code", "token", "secret", "cvv"}
+var secretNames = []string{"password", "passwd", "pin", "otp", "code", "token", "secret", "cvv", "key"}
 
 var linkNames = []string{"id", "username", "phone", "from", "to", "coupon"}
 
-func linkable(name string) bool {
+func linkable(name, class, value string) bool {
 	lower := strings.ToLower(name)
 	if slices.ContainsFunc(secretNames, func(s string) bool { return strings.Contains(lower, s) }) {
 		return false
 	}
-	return slices.Contains(linkNames, lower) || strings.HasSuffix(name, "Id") ||
-		strings.HasSuffix(name, "Ids") || strings.HasSuffix(name, "_id")
+	return class == "uuid" || (class == "token" && len(value) <= 24) || slices.Contains(linkNames, lower) ||
+		strings.HasSuffix(name, "Id") || strings.HasSuffix(name, "Ids") || strings.HasSuffix(name, "_id")
 }
 
-func (rec *Recorder) query(values url.Values) []Param {
+func (rec *Recorder) query(actor, route string, values url.Values) []Param {
 	var out []Param
 	for name, vs := range values {
 		for _, v := range vs {
 			p := Param{Name: cleanKey(name), Class: class(v), Sensitive: sensitive.Detect(name, v)}
-			if linkable(name) {
+			if linkable(name, p.Class, v) {
 				p.Value = rec.Pseudonyms.Pseudonym(privacy.DomainObject, v)
+				if p.Class == "integer" {
+					p.Step = rec.step(actor+" "+route+" "+name, v)
+				}
 			}
 			out = append(out, p)
 		}
@@ -372,63 +426,72 @@ func (rec *Recorder) query(values url.Values) []Param {
 	return out
 }
 
-func (rec *Recorder) fields(body []byte) []Field {
+func (rec *Recorder) fields(body []byte) ([]Field, bool) {
+	if len(body) == 0 {
+		return nil, true
+	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
-	var root any
-	if len(body) == 0 || dec.Decode(&root) != nil {
-		return nil
-	}
 	found := map[string]*Field{}
-	rec.walk(root, "", "", found)
+	complete := rec.walk(dec, "", "", found, 0)
 	out := make([]Field, 0, len(found))
 	for _, f := range found {
 		out = append(out, *f)
 	}
 	slices.SortFunc(out, func(a, b Field) int { return strings.Compare(a.Path, b.Path) })
-	return out
+	return out, complete
 }
 
-func (rec *Recorder) walk(v any, path, name string, found map[string]*Field) {
-	var kind, text string
-	switch x := v.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(x))
-		for k := range x {
-			keys = append(keys, k)
-		}
-		slices.Sort(keys)
-		for _, k := range keys {
-			rec.walk(x[k], strings.TrimPrefix(path+"."+cleanKey(k), "."), k, found)
-		}
-		return
-	case []any:
-		for _, item := range x {
-			rec.walk(item, path+"[]", name, found)
-		}
-		return
-	case string:
-		kind, text = class(x), x
-	case json.Number:
-		kind, text = "number", x.String()
-	case bool:
-		kind = "boolean"
-	default:
-		kind = "null"
+// reads token by token so a cut-off body still gives what came before the cut
+func (rec *Recorder) walk(dec *json.Decoder, path, name string, found map[string]*Field, depth int) bool {
+	t, err := dec.Token()
+	if err != nil || depth > maxDepth {
+		return false
 	}
+	switch x := t.(type) {
+	case json.Delim:
+		for dec.More() {
+			child, childName := path+"[]", name
+			if x == '{' {
+				key, err := dec.Token()
+				k, ok := key.(string)
+				if err != nil || !ok {
+					return false
+				}
+				child, childName = strings.TrimPrefix(path+"."+cleanKey(k), "."), k
+			}
+			if !rec.walk(dec, child, childName, found, depth+1) {
+				return false
+			}
+		}
+		_, err := dec.Token()
+		return err == nil
+	case string:
+		rec.leaf(path, name, class(x), x, found)
+	case json.Number:
+		rec.leaf(path, name, "number", x.String(), found)
+	case bool:
+		rec.leaf(path, name, "boolean", "", found)
+	default:
+		rec.leaf(path, name, "null", "", found)
+	}
+	return true
+}
+
+func (rec *Recorder) leaf(path, name, kind, text string, found map[string]*Field) {
 	f := found[path]
 	if f == nil {
 		f = &Field{Path: path, Class: kind}
 		found[path] = f
 	}
 	f.Count++
-	if kind := sensitive.Detect(path, text); kind != "" {
+	if hit := sensitive.Detect(path, text); hit != "" {
 		if f.Sensitive == nil {
 			f.Sensitive = map[string]int{}
 		}
-		f.Sensitive[kind]++
+		f.Sensitive[hit]++
 	}
-	if text != "" && linkable(name) && len(f.Values) < maxValues {
+	if text != "" && linkable(name, kind, text) && len(f.Values) < maxValues {
 		f.Values = append(f.Values, rec.Pseudonyms.Pseudonym(privacy.DomainObject, text))
 	}
 }

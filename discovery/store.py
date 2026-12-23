@@ -7,6 +7,7 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS inventory (id INTEGER PRIMARY KEY CHECK (id = 1), body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS decisions (evidence_id TEXT, api TEXT, kind TEXT, reason TEXT, at TEXT, PRIMARY KEY (evidence_id, api));
+CREATE TABLE IF NOT EXISTS reviews (finding TEXT PRIMARY KEY, status TEXT NOT NULL, comment TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history (at TEXT, api TEXT, change TEXT);
 """
 
@@ -56,3 +57,11 @@ class Store:
     def history(self, api):
         with closing(self._open()) as db:
             return [dict(r) for r in db.execute("SELECT * FROM history WHERE api = ? ORDER BY rowid", (api,))]
+
+    def reviews(self):
+        with closing(self._open()) as db:
+            return {r["finding"]: {"status": r["status"], "comment": r["comment"], "reviewed_at": r["at"]} for r in db.execute("SELECT * FROM reviews")}
+
+    def review(self, finding, status, comment):
+        with closing(self._open()) as db, db:
+            db.execute("INSERT OR REPLACE INTO reviews VALUES (?, ?, ?, ?)", (finding, status, comment, _now()))

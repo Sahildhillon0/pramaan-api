@@ -1,6 +1,6 @@
 # Features
 
-**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) are done. Every other feature is not started.
+**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) are done. Every other feature is not started.
 
 - **Must:** needed to answer the problem statement.
 - **Should:** strengthens the result.
@@ -143,10 +143,16 @@ No dates are given because the team size and challenge deadlines are not recorde
 4. Take the first latency measurement.
 
 **Exit gate**
-- [ ] Both guessed-ID and harvested-ID attacks are detected.
-- [ ] Shared-link, support-agent and public-object twins would not be challenged, limited or blocked.
-- [ ] Every replayed request has one decision record.
-- [ ] Latency is reported against Envoy alone.
+- [x] Both guessed-ID and harvested-ID attacks are detected.
+- [x] Shared-link, support-agent and public-object twins would not be challenged, limited or blocked.
+- [x] Every replayed request has one decision record.
+- [x] Latency is reported against Envoy alone.
+
+**Status on 23 December 2026: complete.** Run `python run_s2.py --crapi`. The guard runs beside Envoy in observe mode. It also checks that Envoy and the lab proxy give identical decisions, and that traffic continues when the guard is down.
+
+**Moved to later stages**
+- PostgreSQL, Redis and the React dashboard: S4 ([D-19](DECISION.md#d-19-one-guard-in-memory-until-s4)).
+- Swapping in a new model without a restart: S4, together with policy rollback.
 
 ### S3: Flows and contracts
 
