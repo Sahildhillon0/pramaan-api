@@ -28,3 +28,9 @@ nav{display:flex;gap:16px;margin-bottom:18px}nav a{color:var(--accent)}nav a[ari
 .block{color:var(--zombie)}.rate_limit,.challenge{color:var(--shadow)}.alert{color:var(--deprecated)}
 textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}summary{cursor:pointer}ol{margin:8px 0;padding-left:24px}li{margin:3px 0}
+.graph{display:block;font:13px system-ui,sans-serif}.graph text{fill:var(--ink)}.graph .head{fill:var(--dim);font-weight:600}
+.graph rect{fill:var(--bg);stroke:var(--line)}.graph .edge{fill:none;stroke:var(--dim);opacity:.28}.graph .data{stroke:var(--accent);stroke-dasharray:4 3;opacity:.8}
+.graph .node{cursor:pointer}.graph .node:focus{outline:none}.graph .node:focus-visible rect{stroke:var(--accent);stroke-width:2}
+.graph .label{font-weight:600}.graph .zombie rect{stroke:var(--zombie);stroke-width:2}.graph .shadow rect{stroke:var(--shadow);stroke-width:2}
+.graph .zombie .label{fill:var(--zombie)}.graph .shadow .label{fill:var(--shadow)}.graph .deprecated .label{fill:var(--deprecated)}.graph .documented .label{fill:var(--documented)}
+.graph.picked .node:not(.on){opacity:.3}.graph.picked .edge{opacity:.06}.graph.picked .edge.on{stroke:var(--accent);opacity:1}

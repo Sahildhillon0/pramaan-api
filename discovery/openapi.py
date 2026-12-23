@@ -95,6 +95,7 @@ def scan(path, label=None, retired=False):
                 "location": f"{label or path}#{route}",
                 "auth": _auth(spec, op),
                 "deprecated": bool(op.get("deprecated")),
+                "operation": str(op.get("operationId") or ""),
                 "request_fields": sorted(_content(spec, op.get("requestBody") or {})),
                 "response_fields": sorted(set().union(*(_content(spec, r) for r in ok))),
             })

@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: { name: public, namespace: bank }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.paisabank.local
+      http:
+        paths:
+          - { path: /, pathType: Prefix, backend: { service: { name: paisabank, port: { number: 8080 } } } }
+          - { path: /v1/cards, pathType: Prefix, backend: { service: { name: cards, port: { number: 443 } } } }
+          - { path: /v2/cards, pathType: Prefix, backend: { service: { name: cards, port: { number: 443 } } } }
+          - { path: /v2/notifications, pathType: Prefix, backend: { service: { name: notify, port: { number: 8080 } } } }
+          - { path: /reports, pathType: Prefix, backend: { service: { name: ledger, port: { number: 8080 } } } }
+          - { path: /cms, pathType: Prefix, backend: { service: { name: old-website, port: { number: 80 } } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: mobile
+  namespace: bank
+  annotations: { nginx.ingress.kubernetes.io/rewrite-target: /$2, nginx.ingress.kubernetes.io/use-regex: "true" }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: api.paisabank.local
+      http:
+        paths:
+          - { path: "/mobile(/|$)(.*)", pathType: ImplementationSpecific, backend: { service: { name: paisabank, port: { number: 8080 } } } }

@@ -1,0 +1,60 @@
+apiVersion: v1
+kind: Service
+metadata: { name: paisabank, labels: { team: core-banking } }
+spec: { selector: { app: paisabank }, ports: [{ port: 8080 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: paisabank }
+spec:
+  selector: { matchLabels: { app: paisabank } }
+  template:
+    metadata: { labels: { app: paisabank } }
+    spec:
+      containers:
+        - name: app
+          image: paisabank:2
+          env:
+            - { name: LEDGER_URL, value: "http://ledger:8080" }
+            - { name: NOTIFY_ADDR, value: "notify.bank.svc.cluster.local:8080" }
+            - { name: KYC_URL, value: "https://kyc.provider.lab" }
+            - { name: DB_PASSWORD, valueFrom: { secretKeyRef: { name: bank-db, key: password } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ledger, labels: { team: finance } }
+spec: { selector: { app: ledger }, ports: [{ port: 8080 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ledger }
+spec:
+  selector: { matchLabels: { app: ledger } }
+  template: { metadata: { labels: { app: ledger } }, spec: { containers: [{ name: app, image: "ledger:1" }] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: notify, labels: { team: messaging } }
+spec: { selector: { app: notify }, ports: [{ port: 8080 }] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: notify }
+spec:
+  selector: { matchLabels: { app: notify } }
+  template: { metadata: { labels: { app: notify } }, spec: { containers: [{ name: app, image: "notify:1", envFrom: [{ configMapRef: { name: notify-settings } }] }] } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: notify-settings }
+data: { SMS_URL: "https://sms.gateway.example/send", SMS_PASSWORD: FAKE-SMS-PASS-5512, LOG_LEVEL: info }
+---
+apiVersion: v1
+kind: Secret
+metadata: { name: bank-db }
+stringData: { password: FAKE-DB-PASS-6643 }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: cards, labels: { team: cards } }
+spec: { type: ExternalName, externalName: cards.functions.example }

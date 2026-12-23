@@ -1,0 +1,8 @@
+openapi: 3.0.3
+info: { title: Notifications, version: "2" }
+security: [{ customer: [] }]
+paths:
+  /v2/notifications:
+    get: { responses: { "200": { description: ok, content: { application/json: { schema: { type: object, properties: { notifications: { type: array, items: { type: object, properties: { id: { type: string }, text: { type: string } } } } } } } } } } }
+components:
+  securitySchemes: { customer: { type: http, scheme: bearer } }

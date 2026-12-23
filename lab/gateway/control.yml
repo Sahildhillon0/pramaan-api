@@ -19,7 +19,7 @@ services:
     build: ../../control
     image: pramaan-control
     env_file: ../../.lab/control.env
-    command: ["--run", "/run/s2/live", "--models", "/run/s2/models", "--model", "/run/s2/model.json", "--tokens", "/keys/access-keys.json", "--redis-password", "/keys/redis.password"]
+    command: ["--estate", "lab/estates/bank.json", "--run", "/run/s2/live", "--models", "/run/s2/models", "--model", "/run/s2/model.json", "--tokens", "/keys/access-keys.json", "--redis-password", "/keys/redis.password"]
     ports: ["127.0.0.1:8930:8930"]
     volumes:
       - ../../control:/app/control:ro

@@ -1,0 +1,7 @@
+{
+  "name": "OWASP Juice Shop",
+  "code": ["datasets/juiceshop/src"],
+  "specs": ["datasets/juiceshop/src/swagger.yml"],
+  "configs": ["datasets/juiceshop/src/infrastructure/docker-compose.yml"],
+  "services": { "juice-shop": "datasets/juiceshop/src" }
+}

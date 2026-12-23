@@ -24,8 +24,9 @@ def main():
     estate = engine.load_estate(args.estate)
     if args.command == "vocab":
         run.mkdir(parents=True, exist_ok=True)
-        words = engine.vocabulary(engine.static_evidence(estate)[0])
+        words = engine.known_words(estate)
         (run / "vocab.json").write_text(json.dumps(words), encoding="utf-8")
+        (run / "rewrites.json").write_text(json.dumps(engine.rewrites(estate)), encoding="utf-8")
         print(f"{len(words)} known path words")
         return
 

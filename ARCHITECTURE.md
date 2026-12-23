@@ -225,5 +225,5 @@ Latency is measured by running the same load through (a) Envoy alone, (b) Envoy 
 | S2 | Guard beside Envoy, ownership learner, findings API and page |
 | S3 | Flow and contract learners, egress listener with mock third party |
 | S4 | Enforcement in the guard, control service, PostgreSQL, Redis, React dashboard with sign-in, model change without a restart |
-| S5 | Remaining connectors, dependency graph |
+| S5 | Connectors for deployment files, serverless and Android apps; dependency graph; the guard applies gateway renames |
 | S6 | Load tests, Akto comparison, optional multi-guard deployment |

@@ -5,9 +5,10 @@ import './extra.css'
 import { call, signIn, signOut } from './api'
 import Enforcement from './Enforcement'
 import Findings from './Findings'
+import Graph from './Graph'
 import Inventory from './Inventory'
 
-const PAGES = { inventory: ['Inventory', Inventory], findings: ['Findings', Findings], enforcement: ['Enforcement', Enforcement] }
+const PAGES = { inventory: ['Inventory', Inventory], graph: ['Graph', Graph], findings: ['Findings', Findings], enforcement: ['Enforcement', Enforcement] }
 const ROLES = ['viewer', 'analyst', 'administrator']
 const page = () => (PAGES[location.hash.slice(2)] ? location.hash.slice(2) : 'inventory')
 

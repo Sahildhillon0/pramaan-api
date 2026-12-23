@@ -1,0 +1,6 @@
+{
+  "name": "Online Boutique",
+  "code": ["datasets/boutique/src/src"],
+  "configs": ["datasets/boutique/src/kubernetes-manifests", "datasets/boutique/src/istio-manifests"],
+  "services": { "frontend": "datasets/boutique/src/src/frontend" }
+}

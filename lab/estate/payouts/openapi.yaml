@@ -1,0 +1,8 @@
+openapi: 3.0.3
+info: { title: Partner payouts, version: "2" }
+security: [{ partner: [] }]
+paths:
+  /partner/v2/payouts:
+    get: { responses: { "200": { description: ok, content: { application/json: { schema: { type: object, properties: { payouts: { type: array, items: { type: object, properties: { id: { type: string }, amount: { type: number } } } } } } } } } } }
+components:
+  securitySchemes: { partner: { type: apiKey, in: header, name: X-Api-Key } }

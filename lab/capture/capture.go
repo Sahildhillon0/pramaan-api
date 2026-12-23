@@ -85,6 +85,7 @@ type Event struct {
 	Redirect       string   `json:"redirect,omitempty"`
 	Content        string   `json:"content,omitempty"`
 	Refused        bool     `json:"refused,omitempty"`
+	Via            string   `json:"via,omitempty"`
 }
 
 func (e *Event) Refuse(r *Refusal) {
@@ -100,6 +101,7 @@ type Recorder struct {
 	Out        io.Writer
 	Vocabulary map[string]bool
 	Words      io.Writer
+	Rewrites   []Rewrite
 
 	LeakForTest bool
 	Outbound    bool
@@ -162,6 +164,38 @@ type Request struct {
 	Truncated                    bool
 }
 
+type Rewrite struct {
+	Prefix string `json:"prefix"`
+	To     string `json:"to"`
+}
+
+func LoadRewrites(path string) ([]Rewrite, error) {
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var out []Rewrite
+	return out, json.Unmarshal(data, &out)
+}
+
+// one API can have several public paths, all must be judged as the same API
+func (rec *Recorder) inward(path string) (string, string) {
+	single := path
+	for len(rec.Rewrites) > 0 && strings.Contains(single, "//") {
+		single = strings.ReplaceAll(single, "//", "/")
+	}
+	for _, r := range rec.Rewrites {
+		prefix := strings.TrimSuffix(r.Prefix, "/")
+		if rest, ok := strings.CutPrefix(single, prefix); ok && (rest == "" || rest[0] == '/') {
+			return "/" + strings.TrimLeft(strings.TrimSuffix(r.To, "/")+rest, "/"), r.Prefix
+		}
+	}
+	return path, ""
+}
+
 func (rec *Recorder) Begin(r Request) *Event {
 	e := &Event{RequestID: r.ID, Time: r.Time, Method: r.Method, Host: r.Host,
 		Client: rec.Pseudonyms.Pseudonym(privacy.DomainClient, r.Header.Get("User-Agent")),
@@ -179,6 +213,7 @@ func (rec *Recorder) Begin(r Request) *Event {
 	if actor == "" {
 		actor = e.Source
 	}
+	r.Path, e.Via = rec.inward(r.Path)
 	e.Path, e.PathParams = rec.template(actor, r.Method, r.Path)
 	if rec.LeakForTest {
 		e.Path = r.Path

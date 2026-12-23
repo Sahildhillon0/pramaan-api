@@ -1,0 +1,30 @@
+service: cards
+provider:
+  name: aws
+  runtime: python3.13
+  environment:
+    CORE_URL: ${self:custom.core}
+custom:
+  core: https://api.paisabank.local
+functions:
+  list:
+    handler: handler.cards
+    events:
+      - httpApi: { method: GET, path: /v2/cards, authorizer: { name: customer } }
+  block:
+    handler: handler.block
+    events:
+      - httpApi: { method: POST, path: "/v2/cards/{id}/block", authorizer: { name: customer } }
+  limits:
+    handler: handler.limits
+    events:
+      - httpApi: GET /v2/cards/{id}/limits
+  pin:
+    handler: handler.pin
+    events:
+      - http: { method: get, path: "v2/cards/{id}/pin", authorizer: customer }
+      - http: { method: get, path: "v1/cards/{id}/pin" }
+  nightly:
+    handler: handler.nightly
+    events:
+      - schedule: rate(1 day)

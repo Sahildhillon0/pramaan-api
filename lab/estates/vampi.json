@@ -1,0 +1,7 @@
+{
+  "name": "VAmPI",
+  "code": ["datasets/vampi/src"],
+  "specs": ["datasets/vampi/src/openapi_specs/openapi3.yml"],
+  "configs": ["datasets/vampi/src/docker-compose.yaml"],
+  "services": { "vampi-vulnerable": "datasets/vampi/src" }
+}

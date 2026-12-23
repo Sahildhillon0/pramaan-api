@@ -199,3 +199,25 @@ func TestCutOffAndCompressedBodies(t *testing.T) {
 		t.Errorf("compressed body: %+v", e.ResponseFields)
 	}
 }
+
+func TestRenamedPathsAreTheSameAPI(t *testing.T) {
+	for path, want := range map[string][2]string{
+		"/mobile/v1/accounts/1002":   {"/v1/accounts/{integer}", "/mobile"},
+		"//mobile//v1/accounts/1002": {"/v1/accounts/{integer}", "/mobile"},
+		"/v1/accounts/1002":          {"/v1/accounts/{integer}", ""},
+		"/bank/accounts/1002":        {"/v2/accounts/{integer}", "/bank/"},
+	} {
+		var out bytes.Buffer
+		rec := newRecorder(t, &out)
+		rec.Rewrites = []Rewrite{{Prefix: "/mobile", To: "/"}, {Prefix: "/bank/", To: "/v2"}}
+		send(t, rec, "GET", path, "", "", `{}`)
+		if e := lastEvent(t, &out); e.Path != want[0] || e.Via != want[1] {
+			t.Errorf("%s became %q via %q", path, e.Path, e.Via)
+		}
+	}
+	rec := newRecorder(t, io.Discard)
+	rec.Rewrites = []Rewrite{{Prefix: "/mobile", To: "/"}}
+	if path, via := rec.inward("/mobiles/7"); path != "/mobiles/7" || via != "" {
+		t.Errorf("a longer word was renamed to %q", path)
+	}
+}

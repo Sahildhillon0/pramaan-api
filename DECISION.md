@@ -222,3 +222,13 @@ A record of important choices, why they were made and what they cost.
 **Alternatives.** Separate Redis keys per override would be smaller, but a guard could see half of a change. Writing every counter to Redis would survive the loss of the guard's disk, but it adds a network call to each request.
 
 **Consequences.** A change is seen whole or not at all, and rollback only means publishing an older version. The request path never waits for Redis. A guard that loses its log starts with the model only. Counters are not shared between guards, which stays open in [ISS-13](ISSUES.md#iss-13-state-across-several-guards).
+
+## D-22: Read apps and deployment files with our own small readers
+
+**Context.** We planned to use jadx and apktool for Android apps and Semgrep or tree-sitter for code. They need Java or large downloads, and they produce source code that we would still have to search.
+
+**Decision.** A small Python reader opens the compiled code inside an app directly and follows only text and network calls. Deployment files are parsed as data with PyYAML and never rendered or run. No scanner contacts a network.
+
+**Alternatives.** jadx recovers more from complex apps and is well tested. Rendering Helm charts would cover templates, but it runs the chart's own logic.
+
+**Consequences.** A scan takes under a second, needs one package and works offline. An app is untrusted input, and nothing from it is run or unpacked to disk. The cost is that less is recovered from unusual apps ([ISS-11](ISSUES.md#iss-11-apk-paths-may-be-hidden)), and the reader is our own code to maintain.

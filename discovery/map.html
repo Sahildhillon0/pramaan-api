@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PramaanAPI graph</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+<nav><a href="/">Inventory</a><a href="/map" aria-current="page">Graph</a><a href="/review">Findings</a></nav>
+<h1>Dependency graph</h1>
+<div id="error" role="alert"></div>
+<div id="graph"></div>
+</main>
+<script type="module">
+import { graphView } from '/graph.js'
+const r = await fetch('/graph')
+const body = await r.json()
+if (r.ok) graphView(document.getElementById('graph'))(body)
+else document.getElementById('error').textContent = body.error
+</script>
+</body>
+</html>

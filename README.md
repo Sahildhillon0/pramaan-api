@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 to S4 are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 to S5 are complete.** PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -80,7 +80,7 @@ Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN
 | Discovery, learning, control API | Python |
 | Storage | PostgreSQL (durable), Redis (fast state and event streams) |
 | Dashboard | React with Vite |
-| Route and APK extraction | Semgrep or tree-sitter; jadx and apktool |
+| Route and APK extraction | Our own readers in Python; PyYAML for YAML files |
 | Traffic generation | k6 or Locust |
 | Test applications | PaisaBank (our own, in `lab/`), then OWASP crAPI |
 | Baseline | Akto |
@@ -109,11 +109,23 @@ pramaan-api/
   run_s4.py       Runs every S4 check with one command (needs Docker and Node.js)
   control/        Policy, overrides, rollback, kill switch, sign-in and audit log
   dashboard/      React interface
+
+  run_s5.py       Runs every S5 check with one command
+  lab/estate/     Small extra services, deployment files and an Android app for the lab
+  lab/estates/    One configuration file for each application we scan
+  lab/apps.py     Downloads the source of public test apps, at a fixed version
 ```
 
 ## Getting started
 
-You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2, S3, S4 and crAPI also need Docker, and S4 needs **Node.js 22+** to build the dashboard.
+You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2, S3, S4 and crAPI also need Docker, and S4 needs **Node.js 22+** to build the dashboard. S5 and crAPI read YAML files, which needs one Python package:
+
+```text
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt     (on Linux and macOS: .venv/bin/python)
+```
+
+Then use that Python for the commands below.
 
 ```text
 python run_s0.py
@@ -140,8 +152,6 @@ Run `run_s1.py` once before `serve`, because it creates the traffic that the inv
 | PramaanAPI, all S1 sources | 6 of 6 | 100.0% | 5 of 5 | 100.0% |
 
 PaisaBank is our own app, so 100% there is expected, not proof. As an outside check, the code scanner found all 44 operations documented in OWASP crAPI's published specification, plus 20 that are not in it.
-
-YAML specifications also need `pip install pyyaml`. JSON works without it.
 
 ### Ownership and BOLA (S2)
 
@@ -230,6 +240,36 @@ The demo prints the dashboard address, `http://127.0.0.1:8930`, and an access ke
 - An attacker who is slowed but not blocked can still read one record a minute ([ISS-34](ISSUES.md#iss-34-a-limited-attacker-can-still-read-slowly)).
 - The extra replays use the same synthetic people and the same kinds of behaviour, so they show stability, not real-world accuracy.
 - Latency used 1,800 requests on each path, on one laptop. Volume limits were off, because 30 test users at this speed look like heavy use.
+
+### The whole estate (S5)
+
+```text
+python run_s5.py                                                          check every source, about 10 seconds
+python -m discovery serve --estate lab/estates/bank.json --run runs/s5    open the inventory, then choose Graph
+```
+
+It does not need Docker. The first run downloads the source of three public test apps, which is read but never run. The graph shows who calls each API, which service answers it, and what each service calls next. The S4 dashboard has the same page.
+
+| Sources used, 48 APIs in the wider lab estate | Shadow found | Shadow precision | Zombie found | Zombie precision |
+|---|---|---|---|---|
+| Specifications and traffic only | 4 of 9 | 50.0% | 4 of 7 | 66.7% |
+| Everything except source code | 5 of 9 | 62.5% | 7 of 7 | 100.0% |
+| All sources | 9 of 9 | 100.0% | 7 of 7 | 100.0% |
+
+We wrote this estate and its answers, so read the table as "what each source adds". These are apps we did not write. Each has only a configuration file in `lab/estates/`:
+
+| App | Written routes found in code, first run | Now | Routes made while the app starts |
+|---|---|---|---|
+| Online Boutique | 0 of 13 | 13 of 13 | 0 |
+| VAmPI | 0 of 14 | 14 of 14 | 0 |
+| OWASP Juice Shop | 116 of 118 | 118 of 118 | 32, not found |
+
+**Read these results with care**
+- The first run is the honest score. Both zeros came from common patterns the scanner did not know: a prefix joined to the path in Go, and routes declared in the specification in Python. We added the patterns, not code for one app, and then tried Juice Shop for the first time.
+- VAmPI's 14 APIs were in the inventory on the first run, from its specification. Only the link to the code was missing.
+- Only the source of these apps was read. They were not running, so this says nothing about labels or traffic.
+- Without source code, shadow APIs are still hard to name ([ISS-27](ISSUES.md#iss-27-rare-routes-are-hard-to-name-without-code)).
+- gRPC, GraphQL, Terraform and Helm templates are not read ([ISS-18](ISSUES.md#iss-18-other-api-protocols), [ISS-37](ISSUES.md#iss-37-some-deployment-files-cannot-be-read)).
 
 ### crAPI behind Envoy
 

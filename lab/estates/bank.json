@@ -1,0 +1,14 @@
+{
+  "name": "PaisaBank estate",
+  "code": ["lab/paisabank", "lab/estate/ledger", "lab/estate/notify"],
+  "specs": ["lab/paisabank/specs/openapi.json", "lab/estate/cards/openapi.yaml", "lab/estate/payouts/openapi.yaml", "lab/estate/notify/openapi.yaml"],
+  "retired_specs": ["lab/paisabank/specs/archive/openapi-v1.json", "lab/estate/archive/cheque-v1.json"],
+  "configs": ["lab/estate/deploy", "lab/estate/cards", "lab/estate/payouts"],
+  "apks": ["lab/estate/paisabank.apk"],
+  "hosts": ["api.paisabank.local"],
+  "services": { "paisabank": "lab/paisabank", "ledger": "lab/estate/ledger", "notify": "lab/estate/notify" },
+  "staff_roles": ["support", "admin"],
+  "approved_rules": ["POST /internal/coupon/apply"],
+  "private_routes": ["GET /v2/profiles/{}/contact"],
+  "step_up": "/v2/auth/step-up"
+}

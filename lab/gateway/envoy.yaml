@@ -54,6 +54,7 @@ static_resources:
                 route_config: *routes
                 http_filters: [*router]
     - name: egress
+      traffic_direction: OUTBOUND
       address: { socket_address: { address: 0.0.0.0, port_value: 10002 } }
       filter_chains:
         - filters:

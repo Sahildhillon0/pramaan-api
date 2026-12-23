@@ -1,0 +1,5 @@
+-keep class in.paisabank.app.App { public static void main(java.lang.String[]); }
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep,allowobfuscation,allowshrinking interface * { @retrofit2.http.* <methods>; }
+-repackageclasses a
+-dontwarn **

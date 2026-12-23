@@ -61,7 +61,7 @@ Example: `/api/v1/accounts/1002` becomes `/api/v1/accounts/{integer}`.
 
 ### 3.3 Reconciliation
 
-**Hard rules, all required:** compatible HTTP method; same number of segments after gateway rewrites; no conflict between fixed segments; same direction.
+**Hard rules, all required:** compatible HTTP method; same number of segments after gateway rewrites; no conflict between fixed segments; same direction; not known to belong to two different services.
 
 **Then a score.** When the path is identical, response fields are ignored: a difference there means the specification is out of date, and it is reported as a finding instead.
 
@@ -82,6 +82,10 @@ Unavailable features are left out and the remaining weights rescaled, with a low
 - Traffic that was never answered cannot create an API or join a merely similar one.
 
 Merges keep all original evidence and can be undone. Different versions are never merged; they are linked as a **version family**, which is how zombie candidates are found.
+
+**Gateway routes.** Specifications, apps and traffic use the public path, while code uses the path inside the service. Public paths are changed the way the gateway changes them before matching, so `/mobile/v1/accounts/{id}` and `/v1/accounts/{id}` become one API. A route for one exact path is evidence of an API. A route for everything under a prefix is not; it is stored as the way in to the APIs it covers. If nothing is known behind it, it is listed as a gap.
+
+The guard uses the same list of renames (`-rewrites`). Without it, an attacker could use the second path to avoid what was learned about the first.
 
 ### 3.4 Labels
 
@@ -105,9 +109,11 @@ The seven labels in the problem statement describe different things, so three fi
 
 Primary label order: outbound, zombie, shadow, deprecated, partner, internal, documented.
 
-Evidence of retirement: removed from the current spec or code, a sunset date in the past, a declared retirement, or a newer version in the family while the old one is missing from the docs. Reachable means a response other than 404 or 405 in traffic, a route still present in the deployed code, a live gateway route (S5), or a permitted local probe.
+Evidence of retirement: removed from the current spec or code, a sunset date in the past, a declared retirement, or a newer version in the family while the old one is missing from the docs. Reachable means a response other than 404 or 405 in traffic, a route still present in the deployed code, a deployed serverless function, a live gateway route, or a permitted local probe.
 
-An API found only in code, with no traffic or documentation, is `unconfirmed`. It is shown but not counted as shadow until there is evidence of use.
+An API found only in code, with no traffic or documentation, is `unconfirmed`. It is shown but not counted as shadow until there is evidence of use. A released app that calls a deployed, undocumented API counts as evidence of use.
+
+An API is `internal` only when its service appears in the deployment files and no public route leads to it. If the service is missing from those files, exposure stays `unknown`, because missing files prove nothing.
 
 ### 3.5 API profile
 
@@ -118,7 +124,32 @@ An API found only in code, with no traffic or documentation, is `unconfirmed`. I
 | Exposure | Gateway and ingress config, then observed source networks |
 | Sensitivity | Values detected in request and response bodies |
 
-### 3.6 Sensitive data detection
+### 3.6 Deployment files, serverless and Android apps
+
+| Source | What is read |
+|---|---|
+| Gateway | Kubernetes Ingress and Gateway API, Istio, Envoy, nginx, APISIX, Kong, Docker Compose ports |
+| Serverless | Serverless Framework, AWS SAM and CloudFormation, Azure Functions |
+| Services | Kubernetes services and workloads, their owner labels, and addresses of other services in their settings |
+| Android app | Compiled code and web assets: Retrofit annotations, addresses, and paths joined from parts |
+
+- Files are recognised by their content. A file that cannot be read becomes a gap instead of stopping the scan.
+- Kubernetes Secrets are never read. From other settings, only addresses of services are kept.
+- The app reader runs nothing, writes no unpacked files and has size limits. Path words that look like a key, number or name are replaced with a placeholder.
+- Calls from an app to hosts outside the estate are listed as outbound.
+
+### 3.7 Dependency graph
+
+| Line | From | Source |
+|---|---|---|
+| calls | Users, partners and apps to an API | Traffic, Android app |
+| served by | An API to its service | Code folder, gateway route, serverless definition |
+| calls | A service to another service or an outside host | Service settings, outbound traffic |
+| gives IDs to | An API to an API | ID links learned in section 4.2 |
+
+Every line keeps the file or reason that shows it. Shadow and zombie APIs have a coloured border and their label in words.
+
+### 3.8 Sensitive data detection
 
 | Type | Check |
 |---|---|

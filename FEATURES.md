@@ -205,10 +205,17 @@ Then link findings into multi-step incidents.
 4. Test a second application.
 
 **Exit gate**
-- [ ] All source types feed one inventory.
-- [ ] Discovery recall has not fallen since S1.
-- [ ] The APK connector makes no network calls.
-- [ ] The second application needs configuration only, not code written for that app.
+- [x] All source types feed one inventory.
+- [x] Discovery recall has not fallen since S1.
+- [x] The APK connector makes no network calls.
+- [x] The second application needs configuration only, not code written for that app.
+
+**Status on 23 December 2026: complete.** Run `python run_s5.py`. Three public apps are read with only a configuration file. The first two needed new general patterns in the scanner before their routes were found; the first-run scores are kept in `eval/answers/outside.json` and in the README.
+
+**Not covered**
+- gRPC and GraphQL ([ISS-18](ISSUES.md#iss-18-other-api-protocols)).
+- Terraform and unrendered Helm templates ([ISS-37](ISSUES.md#iss-37-some-deployment-files-cannot-be-read)).
+- Routes an app makes while it starts ([ISS-38](ISSUES.md#iss-38-some-routes-exist-only-while-an-app-runs)).
 
 ### S6: Hardening and final evaluation
 

@@ -28,10 +28,10 @@ import (
 )
 
 type options struct {
-	listen, model, vocab, key, jwks, shared, partners, out, host string
-	control, models, redis, secret, kill, name                   string
-	labTime                                                      bool
-	hops, queue                                                  int
+	listen, model, vocab, rewrites, key, jwks, shared, partners, out, host string
+	control, models, redis, secret, kill, name                             string
+	labTime                                                                bool
+	hops, queue                                                            int
 }
 
 func main() {
@@ -39,6 +39,7 @@ func main() {
 	var o options
 	flag.StringVar(&o.listen, "listen", "127.0.0.1:9002", "address Envoy connects to")
 	flag.StringVar(&o.model, "model", "", "ownership model")
+	flag.StringVar(&o.rewrites, "rewrites", "", "JSON list of public paths that the gateway renames")
 	flag.StringVar(&o.vocab, "vocab", "", "JSON list of path words known from code and specs")
 	flag.StringVar(&o.key, "key", ".lab/hmac.key", "pseudonym key file")
 	flag.StringVar(&o.jwks, "jwks", "", "public keys for RS256 tokens")
@@ -110,6 +111,10 @@ func run(o options) error {
 			return fmt.Errorf("%s: %w", o.partners, err)
 		}
 	}
+	rewrites, err := capture.LoadRewrites(o.rewrites)
+	if err != nil {
+		return err
+	}
 	known, err := capture.LoadVocabulary(o.vocab)
 	if err != nil {
 		return err
@@ -129,7 +134,7 @@ func run(o options) error {
 	engine.Restore(past)
 	enforcer := guard.NewEnforcer(engine)
 	events := bufio.NewWriter(files[0])
-	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: tokens, Partners: partners, Host: o.host, Out: events, Vocabulary: known, Words: files[1]}
+	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: tokens, Partners: partners, Host: o.host, Out: events, Vocabulary: known, Words: files[1], Rewrites: rewrites}
 	calls := bufio.NewWriter(files[3])
 	outside := &capture.Recorder{Pseudonyms: pseudonyms, Out: calls, Vocabulary: known, Outbound: true}
 	outbound := envoy.NewLog(o.queue, outside, files[4], calls.Flush)

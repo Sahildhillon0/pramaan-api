@@ -1,0 +1,11 @@
+routes:
+  - id: payouts
+    uri: /partner/v2/payouts
+    methods: [GET]
+    plugins: { key-auth: {} }
+    upstream: { type: roundrobin, nodes: { "payouts:443": 1 } }
+  - id: cheque
+    uri: /legacy/cheque/status
+    methods: [GET]
+    upstream: { type: roundrobin, nodes: { "cheque-service:8080": 1 } }
+#END

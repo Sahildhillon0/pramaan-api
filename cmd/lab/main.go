@@ -20,6 +20,7 @@ import (
 	"pramaan/guard"
 	"pramaan/identity"
 	"pramaan/lab/capture"
+	"pramaan/lab/estate"
 	"pramaan/lab/paisabank"
 	"pramaan/lab/traffic"
 	"pramaan/privacy"
@@ -29,7 +30,7 @@ var start = time.Date(2026, 1, 5, 3, 30, 0, 0, time.UTC)
 
 func main() {
 	log.SetFlags(0)
-	set := flag.String("set", "dev", "traffic set: train, dev or reserved")
+	set := flag.String("set", "dev", "traffic set: train, dev, estate or reserved")
 	out := flag.String("out", "runs/dev", "output folder")
 	private := flag.String("private", ".lab", "folder for the key and planted values, never committed")
 	leak := flag.Bool("break-privacy", false, "write raw paths on purpose, to check that the leak test fails")
@@ -37,6 +38,7 @@ func main() {
 	model := flag.String("model", "", "ownership model; when set, decisions are written too")
 	control := flag.String("control", "", "policy file; when set, decisions are enforced")
 	choices := flag.Uint64("choices", 0, "another random seed for what people do, same people and records")
+	rewrites := flag.String("rewrites", "", "JSON list of public paths that the gateway renames")
 	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
 	through := flag.String("through", "", "send the traffic to this gateway instead of the built-in one")
 	egress := flag.String("egress", "", "gateway for calls to the KYC provider, used with -serve")
@@ -55,12 +57,12 @@ func main() {
 		}
 		return
 	}
-	if err := run(*set, *out, *private, *vocab, *model, *control, *choices, *leak); err != nil {
+	if err := run(*set, *out, *private, *vocab, *rewrites, *model, *control, *choices, *leak); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private, vocab, model, control string, choices uint64, leak bool) error {
+func run(set, out, private, vocab, rewrites, model, control string, choices uint64, leak bool) error {
 	seed := uint64(1)
 	if set == "reserved" {
 		seed = 2
@@ -97,6 +99,10 @@ func run(set, out, private, vocab, model, control string, choices uint64, leak b
 		return err
 	}
 	defer words.Close()
+	renamed, err := capture.LoadRewrites(rewrites)
+	if err != nil {
+		return err
+	}
 	known, err := capture.LoadVocabulary(vocab)
 	if err != nil {
 		return err
@@ -107,14 +113,18 @@ func run(set, out, private, vocab, model, control string, choices uint64, leak b
 		return err
 	}
 	bank := paisabank.New(users, signing)
-	app := httptest.NewServer(bank.Mux)
+	var pages http.Handler = bank.Mux
+	if set == "estate" {
+		pages = estate.Handler(bank.Mux)
+	}
+	app := httptest.NewServer(pages)
 	defer app.Close()
 	target, err := url.Parse(app.URL)
 	if err != nil {
 		return err
 	}
 	recorder := &capture.Recorder{Pseudonyms: pseudonyms, Tokens: identity.Shared(signing), Host: "api.paisabank.local",
-		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, Vocabulary: known, Words: words, LeakForTest: leak}
+		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, Vocabulary: known, Words: words, Rewrites: renamed, LeakForTest: leak}
 	outFile, err := os.Create(filepath.Join(out, "input", "outbound.jsonl"))
 	if err != nil {
 		return err
@@ -223,7 +233,7 @@ func attach(engine *guard.Engine, enforcer *guard.Enforcer, recorder *capture.Re
 }
 
 func provider(users []*paisabank.User, set string) http.Handler {
-	if set != "dev" {
+	if set != "dev" && set != "estate" {
 		return paisabank.Provider("", "")
 	}
 	return paisabank.Provider(users[traffic.Poisoned].CustomerID, users[traffic.Extended].CustomerID)

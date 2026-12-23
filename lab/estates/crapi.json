@@ -1,11 +1,25 @@
 {
   "name": "OWASP crAPI",
-  "code": ["datasets/crapi/src/services"],
-  "specs": ["datasets/crapi/src/openapi-spec/crapi-openapi-spec.json"],
+  "code": [
+    "datasets/crapi/src/services"
+  ],
+  "specs": [
+    "datasets/crapi/src/openapi-spec/crapi-openapi-spec.json"
+  ],
   "retired_specs": [],
   "owners": {
     "datasets/crapi/src/services/identity": "identity",
     "datasets/crapi/src/services/community": "community",
     "datasets/crapi/src/services/workshop": "workshop"
+  },
+  "configs": [
+    "datasets/crapi/src/deploy/k8s",
+    "datasets/crapi/src/deploy/docker",
+    "datasets/crapi/src/services/web"
+  ],
+  "services": {
+    "crapi-identity": "datasets/crapi/src/services/identity",
+    "crapi-community": "datasets/crapi/src/services/community",
+    "crapi-workshop": "datasets/crapi/src/services/workshop"
   }
 }

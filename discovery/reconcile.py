@@ -3,12 +3,12 @@ import hashlib
 from discovery.paths import is_param, shape, split
 
 MERGE, SUGGEST = 0.80, 0.55
-WEIGHTS = {"path": 0.40, "host": 0.20, "types": 0.15, "fields": 0.15}
-ORDER = {"openapi": 0, "code": 1, "retired_openapi": 2, "traffic": 3}
+WEIGHTS = {"path": 0.40, "host": 0.20, "types": 0.15, "fields": 0.15, "link": 0.10}
+ORDER = {"openapi": 0, "code": 1, "serverless": 2, "retired_openapi": 3, "traffic": 4, "apk": 5, "gateway": 6, "ingress": 6}
 
 
 def evidence_id(e):
-    return hashlib.sha256("|".join((e["source"], e["method"], e["path"], e["location"])).encode()).hexdigest()[:12]
+    return hashlib.sha256("|".join((e["source"], e["method"], e.get("public") or e["path"], e["location"])).encode()).hexdigest()[:12]
 
 
 def api_key(method, path):
@@ -21,6 +21,8 @@ def _fields(e):
 
 def match(evidence, api):
     if api["method"] not in (evidence["method"], "ANY") and evidence["method"] != "ANY":
+        return 0.0, {}
+    if evidence.get("service") and api.get("service") and evidence["service"] != api["service"]:
         return 0.0, {}
     mine, theirs = split(evidence["path"]), split(api["path"])
     if len(mine) != len(theirs):
@@ -45,6 +47,8 @@ def match(evidence, api):
         parts["types"] = sum(types) / len(types)
     if evidence.get("host") and api.get("host"):
         parts["host"] = float(evidence["host"] == api["host"])
+    if evidence.get("service") and api.get("service"):
+        parts["link"] = 1.0
     left, right = _fields(evidence), api["fields"]
     # same path, so different fields mean a stale spec, not another api
     if left and right and shape(evidence["path"]) != shape(api["path"]):
@@ -79,6 +83,7 @@ def reconcile(evidence, decisions=()):
             api["evidence"].append(e)
             api["fields"] |= _fields(e)
             api["host"] = api["host"] or e.get("host")
+            api["service"] = api["service"] or e.get("service")
             continue
         if silent:
             unmatched.append(e)
@@ -87,7 +92,7 @@ def reconcile(evidence, decisions=()):
         if key in apis:
             key += f" #{e['id'][:6]}"
         e["score"] = 1.0
-        apis[key] = {"key": key, "method": e["method"], "path": e["path"], "host": e.get("host"), "fields": set(_fields(e)), "evidence": [e]}
+        apis[key] = {"key": key, "method": e["method"], "path": e["path"], "host": e.get("host"), "service": e.get("service"), "fields": set(_fields(e)), "evidence": [e]}
         if best[0] >= SUGGEST:
             suggestions.append({"evidence_id": e["id"], "evidence": f"{e['method']} {e['path']}", "source": e["source"],
                                 "from": key, "api": best[2], "score": best[0], "parts": best[3]})

@@ -65,6 +65,9 @@ func Scripts(set string, users []*paisabank.User) ([]Script, error) {
 	switch set {
 	case "dev":
 		b.dev()
+	case "estate":
+		b.dev()
+		b.estate()
 	case "reserved":
 		b.reserved()
 	default:

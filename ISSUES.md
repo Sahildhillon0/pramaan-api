@@ -44,6 +44,8 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-34](#iss-34-a-limited-attacker-can-still-read-slowly) | A limited attacker can still read slowly | High | S6 |
 | [ISS-35](#iss-35-blocking-an-address-can-affect-others-behind-it) | Blocking an address can affect others behind it | Medium | S6 |
 | [ISS-36](#iss-36-a-crash-can-lose-the-last-moments-of-the-log) | A crash can lose the last moments of the log | Medium | S6 |
+| [ISS-37](#iss-37-some-deployment-files-cannot-be-read) | Some deployment files cannot be read | Medium | S6 |
+| [ISS-38](#iss-38-some-routes-exist-only-while-an-app-runs) | Some routes exist only while an app runs | Medium | S6 |
 
 ---
 
@@ -99,6 +101,7 @@ Apps can build URLs while running, obfuscate code or load settings remotely.
 
 **Plan:** combine text strings, network-library annotations and simple constant joining. Report confidence and unresolved fragments.
 **Done when:** supplied APKs are processed offline and limits are reported.
+**Progress in S5:** the reader works offline on our own obfuscated test app. It found 22 APIs, 3 of them without the HTTP method, and reported one path that is only built while the app runs. It cannot read addresses inside native code, compiled React Native (Hermes) bundles or settings loaded later. It has not been tried on an app written by someone else, and our test app contains code only, so it cannot be installed.
 
 ### ISS-18: Other API protocols
 
@@ -106,6 +109,7 @@ GraphQL sends many operations to one path. gRPC and Thrift do not use normal RES
 
 **Plan:** support REST with JSON first. Check the development set, then add the protocol it actually needs.
 **Done when:** unsupported traffic is counted and displayed instead of silently ignored.
+**Progress in S5:** not solved. In Online Boutique, only the web service uses HTTP. The other services appear in the graph with their links, but their gRPC methods are not listed.
 
 ### ISS-19: Organiser data format is unknown
 
@@ -260,6 +264,7 @@ Without source code, discovery found only 3 of 6 shadow APIs and 4 of 5 zombies 
 
 **Plan:** use gateway, serverless and APK sources in S5 to learn more words, and let an analyst approve a hidden word.
 **Done when:** the "without source code" score reaches 90% recall, or the remaining limit is reported.
+**Progress in S5:** the new sources raised zombie recall without code from 4 of 7 to 7 of 7 in the wider estate, but shadow recall only from 4 of 9 to 5 of 9, with 62.5% precision. The APIs still missed are used only by staff and partners, and appear in no file. Letting an analyst approve a hidden word is not built yet.
 
 ### ISS-28: Discovery scores come from our own app
 
@@ -267,6 +272,7 @@ The same author wrote PaisaBank, its answers and the scanner. crAPI already expo
 
 **Plan:** a teammate adds hidden APIs without telling the author; test another application; use the development set when it arrives.
 **Done when:** scores are reported on at least one estate the author did not write, with known answers.
+**Progress in S5:** route finding was scored on three apps we did not write. Shadow and zombie labels were not, because those apps come with no answers for them.
 
 ### ISS-29: Slow harvested-ID attacks only raise alerts
 
@@ -326,6 +332,20 @@ The guard writes its log every 0.2 seconds so that requests never wait. If the p
 
 **Plan:** measure the loss under load, and decide whether a second copy outside the process is worth its cost.
 **Done when:** the loss after a crash under load is reported.
+
+### ISS-37: Some deployment files cannot be read
+
+Helm charts, Kustomize patches and Terraform must be rendered before their routes are known. Templates are listed as gaps; Terraform files are not noticed at all. When traffic passes through two gateways, only one rename is applied.
+
+**Plan:** ask for rendered files (`helm template`, `kubectl get -o yaml`), and list unsupported file types as gaps.
+**Done when:** every deployment file in an estate is either read or listed as a gap.
+
+### ISS-38: Some routes exist only while an app runs
+
+Some libraries make routes when the app starts. In OWASP Juice Shop, 32 routes are made from a list of database tables, so reading the code finds 118 of 150. Traffic would show them once they are used, but an unused one stays unknown and is not reported as a gap.
+
+**Plan:** ask the app framework for its route list in a local test run, or recognise the most common libraries.
+**Done when:** such routes are found, or the file that makes them is listed as a gap.
 
 ## Adding an issue
 

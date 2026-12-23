@@ -4,9 +4,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-PAGE = Path(__file__).with_name("page.html")
-REVIEW = Path(__file__).with_name("review.html")
-STYLE = Path(__file__).with_name("style.css")
+PAGES = {"/": ("page.html", "text/html"), "/review": ("review.html", "text/html"), "/map": ("map.html", "text/html"),
+         "/style.css": ("style.css", "text/css"), "/graph.js": ("graph.js", "text/javascript")}
 STATUSES = ("open", "confirmed", "dismissed", "allowed")
 MAX_BODY = 100_000
 UNSAFE = "'unsafe-inline' "
@@ -100,13 +99,9 @@ def make_server(store, rebuild, port=8910, live=None, control=None, address="127
             path = self.path.split("?")[0]
             if control and path in control.files:
                 return self.send(200, *control.files[path])
-            if not control:
-                if path == "/":
-                    return self.send(200, PAGE.read_bytes(), "text/html")
-                if path == "/review":
-                    return self.send(200, REVIEW.read_bytes(), "text/html")
-                if path == "/style.css":
-                    return self.send(200, STYLE.read_bytes(), "text/css")
+            if not control and path in PAGES:
+                name, kind = PAGES[path]
+                return self.send(200, Path(__file__).with_name(name).read_bytes(), kind)
             if not self.signed_in("analyst" if path == "/decisions" else "viewer"):
                 return
             if control and (body := control.get(path, self.person)) is not None:
@@ -119,6 +114,9 @@ def make_server(store, rebuild, port=8910, live=None, control=None, address="127
             inventory = store.inventory()
             if inventory is None:
                 return self.send(404, {"error": "run a scan first"})
+            drawn = inventory.pop("graph", {"nodes": [], "edges": []})
+            if path == "/graph":
+                return self.send(200, drawn)
             if path == "/inventory":
                 return self.send(200, {**inventory, "decisions": store.decisions()})
             if path.startswith("/inventory/"):

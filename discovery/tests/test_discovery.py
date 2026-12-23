@@ -194,6 +194,10 @@ class ServerTest(unittest.TestCase):
         history = [h["change"] for h in self.call("/inventory/GET%20%2Fa%2F%7B%7D")[1]["history"]]
         self.assertTrue(any(h.startswith("apart") for h in history))
 
+    def test_graph_is_served_apart(self):
+        self.assertNotIn("graph", self.call("/inventory")[1])
+        self.assertEqual(self.call("/graph"), (200, {"nodes": [], "edges": []}))
+
     def test_other_sites_are_refused(self):
         body = {"evidence_id": evidence_id(self.rows[1]), "api": "GET /a/{}"}
         self.assertEqual(self.call("/inventory/merges/undo", body)[0], 403)
