@@ -1,0 +1,7 @@
+{
+  "name": "PaisaBank",
+  "code": ["lab/paisabank"],
+  "specs": ["lab/paisabank/specs/openapi.json"],
+  "retired_specs": ["lab/paisabank/specs/archive/openapi-v1.json"],
+  "owners": { "lab/paisabank": "core-banking" }
+}

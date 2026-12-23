@@ -1,6 +1,6 @@
 # Features
 
-**Status:** F-P1, F-P2, F-V1, F-V2 and F-V3 work in the PaisaBank lab (see S0 below). Every other feature is not started.
+**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) are done. Every other feature is not started.
 
 - **Must:** needed to answer the problem statement.
 - **Should:** strengthens the result.
@@ -127,9 +127,11 @@ No dates are given because the team size and challenge deadlines are not recorde
 4. Examine the organiser's development set if available, including APK and serverless formats.
 
 **Exit gate**
-- [ ] At least 90% recall and 90% precision on seeded shadow and zombie APIs.
-- [ ] Every label can be traced to evidence.
-- [ ] A wrong merge can be undone.
+- [x] At least 90% recall and 90% precision on seeded shadow and zombie APIs.
+- [x] Every label can be traced to evidence.
+- [x] A wrong merge can be undone.
+
+**Status on 23 December 2026: complete.** Run `python run_s1.py --crapi`. Frameworks covered: Go `net/http` and gorilla/mux, Spring, and Django. Task 4 waits for the organiser's development set.
 
 ### S2: Ownership and BOLA
 

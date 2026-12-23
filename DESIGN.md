@@ -26,6 +26,7 @@ pseudonym = key_version + "." + base64url( HMAC-SHA256(key, domain + 0x00 + trim
 - A plain hash is not enough: account numbers have few possible values and could be guessed. The secret key prevents this only while it stays secret, so it is never stored beside the data.
 - Tokens are never stored, even as pseudonyms. Only the verified subject claim is pseudonymised.
 - Pseudonyms carry a key version. During rotation the guard checks the new and old versions until old edges expire.
+- A path word that is not in code or specs may be a person's name. It stays hidden until five different callers have used it ([D-18](DECISION.md#d-18-hide-unknown-path-words)).
 - Hashing hides whether two IDs are neighbours, so the guard calculates the numeric step in memory **before** hashing and keeps only a category: `first`, `same`, `+1`, `small`, `other`.
 
 ## 3. Discovery
@@ -62,7 +63,7 @@ Example: `/api/v1/accounts/1002` becomes `/api/v1/accounts/{integer}`.
 
 **Hard rules, all required:** compatible HTTP method; same number of segments after gateway rewrites; no conflict between fixed segments; same direction.
 
-**Then a score:**
+**Then a score.** When the path is identical, response fields are ignored: a difference there means the specification is out of date, and it is reported as a finding instead.
 
 | Feature | Starting weight |
 |---|---|
@@ -77,6 +78,8 @@ Unavailable features are left out and the remaining weights rescaled, with a low
 - **0.80 or more:** merge.
 - **0.55 to 0.80:** keep separate and show as a suggested merge.
 - **Below 0.55:** separate APIs.
+- A path word that is still hidden for privacy (section 2) can only be suggested, never merged automatically.
+- Traffic that was never answered cannot create an API or join a merely similar one.
 
 Merges keep all original evidence and can be undone. Different versions are never merged; they are linked as a **version family**, which is how zombie candidates are found.
 
@@ -102,7 +105,7 @@ The seven labels in the problem statement describe different things, so three fi
 
 Primary label order: outbound, zombie, shadow, deprecated, partner, internal, documented.
 
-Evidence of retirement: removed from the current spec or code, a sunset date in the past, a declared retirement, or a newer version in the family while the old one is missing from the docs. Reachable means a non-gateway-404 response in traffic, a live gateway route, or a permitted local probe.
+Evidence of retirement: removed from the current spec or code, a sunset date in the past, a declared retirement, or a newer version in the family while the old one is missing from the docs. Reachable means a response other than 404 or 405 in traffic, a route still present in the deployed code, a live gateway route (S5), or a permitted local probe.
 
 An API found only in code, with no traffic or documentation, is `unconfirmed`. It is shown but not counted as shadow until there is evidence of use.
 
@@ -125,7 +128,7 @@ An API found only in code, with no traffic or documentation, is `unconfirmed`. I
 | Account number | Digits **and** a supporting field name such as `accountNo` |
 | IFSC, UPI ID, phone, email | Pattern plus field-name context |
 
-Only the type, field path, count and confidence are stored. A checksum alone still passes some random numbers, so field name and frequency also count.
+Only the type, field path, count and confidence are stored. A checksum alone still passes some random numbers, so field name and frequency also count: a type is reported only when at least 80% of the values in a field match.
 
 ## 4. Behaviour model
 
@@ -367,7 +370,9 @@ erDiagram
 |---|---|---|---|
 | `GET /inventory` | Search and filter APIs | Viewer | S1 |
 | `GET /inventory/{id}` | API profile and evidence | Viewer | S1 |
-| `POST /inventory/merges/{id}/undo` | Undo a wrong merge | Analyst | S1 |
+| `POST /inventory/merges` | Accept a suggested merge | Analyst | S1 |
+| `POST /inventory/merges/undo` | Undo a wrong merge | Analyst | S1 |
+| `POST /inventory/merges/forget` | Remove an earlier correction | Analyst | S1 |
 | `GET /findings` | Risk-ranked findings | Viewer | S2 |
 | `PATCH /findings/{id}` | Confirm, dismiss or comment | Analyst | S2 |
 | `GET /decisions` | Search the decision log | Analyst | S2 |

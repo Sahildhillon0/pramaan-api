@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 (Foundation) is complete.** The local lab, privacy layer, scoring harness, and crAPI behind Envoy all work. **There is no PramaanAPI detector yet**; that starts in S1 and S2. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 (Foundation) and S1 (Discovery core) are complete.** PramaanAPI builds one labelled API inventory from code, OpenAPI specs and traffic. **It does not detect or block attacks yet**; that starts in S2. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -95,9 +95,13 @@ pramaan-api/
   privacy/        Pseudonyms in Go and Python, with shared test vectors
   eval/           Answers, metrics, leak test and simple-rules baseline
 
-  discovery/      Planned: source connectors and reconciler (S1, S5)
+  run_s1.py       Runs every S1 check with one command
+  discovery/      Source connectors, matching, labels, inventory page
+  sensitive/      Detects Aadhaar-like, PAN-like, card and similar values
+  cmd/capture/    Records traffic in front of a local gateway
+
   control/        Planned: control API (S1, S4)
-  dashboard/      Planned: React interface (S1 onwards)
+  dashboard/      Planned: React interface (S2 onwards)
   guard/          Planned: Go inline decision service (S2)
   learner/        Planned: ownership, flow and contract learning (S2, S3)
 ```
@@ -110,9 +114,29 @@ You need **Go 1.27+** and **Python 3.13+**. No other packages are required.
 python run_s0.py
 ```
 
-This runs the tests, starts PaisaBank on this machine only, replays about 1,360 labelled requests, scores a simple rule-based detector, and searches every output file for leaked personal data. Results are saved in `runs/dev/`, with a readable summary in `report.md`.
+This runs the tests, starts PaisaBank on this machine only, replays about 1,400 labelled requests, scores a simple rule-based detector, and searches every output file for leaked personal data. Results are saved in `runs/dev/`, with a readable summary in `report.md`.
 
 PaisaBank is **deliberately vulnerable**. All its people and numbers are synthetic. Do not expose it to a network.
+
+### API inventory (S1)
+
+```text
+python run_s1.py            check discovery on PaisaBank
+python run_s1.py --crapi    also check it on crAPI (needs Docker)
+python -m discovery serve   open the inventory at http://127.0.0.1:8910
+```
+
+Run `run_s1.py` once before `serve`, because it creates the traffic that the inventory reads. The page shows every API with its label, risk, personal data, evidence and reasons, and lets you undo a wrong match.
+
+| Measured on PaisaBank | Shadow found | Shadow precision | Zombie found | Zombie precision |
+|---|---|---|---|---|
+| Simple rules | 6 of 6 | 54.5% | 0 of 5 | n/a |
+| PramaanAPI without source code | 3 of 6 | 60.0% | 4 of 5 | 80.0% |
+| PramaanAPI, all S1 sources | 6 of 6 | 100.0% | 5 of 5 | 100.0% |
+
+PaisaBank is our own app, so 100% there is expected, not proof. As an outside check, the code scanner found all 44 operations documented in OWASP crAPI's published specification, plus 20 that are not in it.
+
+YAML specifications also need `pip install pyyaml`. JSON works without it.
 
 ### crAPI behind Envoy
 
@@ -126,12 +150,12 @@ It starts OWASP crAPI behind a pass-through Envoy at `http://127.0.0.1:8900`, th
 
 To stop it, run `docker compose stop` in `lab/crapi`.
 
-### Measured so far: simple rules, not PramaanAPI
+### Attack detection so far: simple rules, not PramaanAPI
 
 | Measure | Simple-rules baseline on the dev set |
 |---|---|
 | Attack scenarios detected | 1 of 12 |
-| Benign requests disrupted | 0 of 1,106 |
+| Benign requests disrupted | 0 of 1,139 |
 | Hidden shadow APIs found | 6 of 6, but only 54.5% of its shadow labels were right |
 | Hidden zombie APIs identified | 0 of 5 |
 

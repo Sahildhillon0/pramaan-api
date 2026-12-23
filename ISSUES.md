@@ -34,6 +34,8 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-24](#iss-24-deadlines-and-scoring-are-unknown) | Deadlines and scoring are unknown | High | Now |
 | [ISS-25](#iss-25-a-plain-word-in-a-path-can-be-personal) | A plain word in a path can be personal | High | S1 |
 | [ISS-26](#iss-26-capture-does-not-run-inside-envoy-yet) | Capture does not run inside Envoy yet | Medium | S2 |
+| [ISS-27](#iss-27-rare-routes-are-hard-to-name-without-code) | Rare routes are hard to name without code | High | S5 |
+| [ISS-28](#iss-28-discovery-scores-come-from-our-own-app) | Discovery scores come from our own app | High | S1 |
 
 ---
 
@@ -222,6 +224,7 @@ Capture keeps lowercase words in paths, because `/accounts` must stay readable. 
 
 **Plan:** in S1, keep only words known from code, specs and configs, or seen from many different callers. Replace the rest.
 **Done when:** the leak test includes a username in a path and still passes.
+**Closed on 23 December 2026:** the leak test now requests `/v2/people/<nickname>` and passes ([D-18](DECISION.md#d-18-hide-unknown-path-words)).
 
 ### ISS-26: Capture does not run inside Envoy yet
 
@@ -229,6 +232,20 @@ Envoy passes crAPI traffic through, but capture is still a separate Go proxy use
 
 **Plan:** keep the event format fixed and connect the same code to Envoy through `ext_proc` in S2. Publish no latency figure before then.
 **Done when:** the same scenarios give the same events through Envoy.
+
+### ISS-27: Rare routes are hard to name without code
+
+Without source code, discovery found only 3 of 6 shadow APIs and 4 of 5 zombies by name. The others were called by fewer than five callers, so their words stayed hidden and some were grouped together. This matters if the organiser hides APIs in services whose code is not supplied.
+
+**Plan:** use gateway, serverless and APK sources in S5 to learn more words, and let an analyst approve a hidden word.
+**Done when:** the "without source code" score reaches 90% recall, or the remaining limit is reported.
+
+### ISS-28: Discovery scores come from our own app
+
+The same author wrote PaisaBank, its answers and the scanner. crAPI already exposed one bug that PaisaBank had hidden: an out-of-date specification made two documented routes look like shadow APIs.
+
+**Plan:** a teammate adds hidden APIs without telling the author; test another application; use the development set when it arrives.
+**Done when:** scores are reported on at least one estate the author did not write, with known answers.
 
 ## Adding an issue
 

@@ -70,6 +70,7 @@ func (b *builder) background() {
 	for i := firstOrdinary; i < firstScenario; i++ {
 		payee := b.users[firstOrdinary+(i*7)%(firstScenario-firstOrdinary)]
 		b.add("ordinary_customer", Background, time.Duration(i*11)*time.Minute/2, b.users[i], appAgent, func(a *Actor) {
+			a.Login("v2")
 			a.Do("POST", "/v2/devices/register", map[string]any{"deviceId": fmt.Sprintf("dev-%d", a.Rand.IntN(1e9)), "model": "phone"})
 			for range 3 + a.Rand.IntN(3) {
 				session(a, payee)
@@ -99,7 +100,7 @@ func (b *builder) background() {
 		}
 	})
 	b.add("lost_crawler", Background, 40*time.Minute, nil, "crawler/1.0", func(a *Actor) {
-		for _, p := range []string{"/favicon.ico", "/robots.txt", "/v1/branches", "/v2/unknown"} {
+		for _, p := range []string{"/favicon.ico", "/robots.txt", "/v1/branches", "/v2/unknown", "/v2/people/" + b.users[20].Nick, "/v2/people/" + b.users[21].Nick} {
 			a.Get(p)
 			a.Wait(time.Minute)
 		}

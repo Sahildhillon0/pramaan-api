@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PramaanAPI inventory</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f9,#12151a);--card:light-dark(#fff,#1b2027);--ink:light-dark(#1a2230,#e6eaf0);--dim:light-dark(#5b6675,#9aa6b5);--line:light-dark(#dfe3e9,#2d343e);--accent:light-dark(#1f5fbf,#7fb0ff);
+--zombie:light-dark(#b3261e,#ff8a80);--shadow:light-dark(#9a5700,#ffb95c);--deprecated:light-dark(#6b5b00,#dcc65a);--documented:light-dark(#1d6f42,#7ed6a2);--other:light-dark(#4f5b6b,#a9b5c4)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1240px;margin:auto;padding:24px 20px 60px}
+h1{font-size:22px;margin:0}h2{font-size:16px;margin:28px 0 8px}
+.dim{color:var(--dim)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px;align-items:center}
+button,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input{flex:1;min-width:200px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--dim);font-weight:600}tr:last-child td{border:0}
+code{font:13px/1.5 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.tag{font-weight:600;white-space:nowrap}
+.zombie{color:var(--zombie)}.shadow{color:var(--shadow)}.deprecated{color:var(--deprecated)}.documented{color:var(--documented)}.unconfirmed,.partner,.internal,.outbound{color:var(--other)}
+.link{background:none;border:0;padding:0;text-align:left;color:var(--accent)}
+.num{font-variant-numeric:tabular-nums}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:min(760px,94vw);padding:22px}
+dialog::backdrop{background:#0007}
+ul{margin:6px 0;padding-left:20px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:start}
+#error{color:var(--zombie)}
+</style>
+</head>
+<body>
+<main>
+<h1>API inventory</h1>
+<div class="dim" id="summary">Loading...</div>
+<div id="error" role="alert"></div>
+<div class="bar" id="filters"></div>
+<div class="scroll"><table>
+<thead><tr><th>Risk</th><th>Label</th><th>API</th><th>Personal data</th><th>Sign-in seen</th><th>Owner</th><th>Requests</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<section id="extra"></section>
+</main>
+<dialog id="detail"></dialog>
+<script>
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n }
+const list = items => el('ul', {}, ...items.map(i => el('li', {}, i)))
+let data, only = '', text = ''
+
+async function load() {
+  const r = await fetch('/inventory')
+  const body = await r.json()
+  if (!r.ok) throw Error(body.error)
+  data = body
+  draw()
+}
+
+async function decide(action, evidence_id, api) {
+  const r = await fetch('/inventory/merges' + action, { method: 'POST', headers: { 'X-Pramaan': '1' }, body: JSON.stringify({ evidence_id, api }) })
+  if (!r.ok) { $('error').textContent = (await r.json()).error; return }
+  $('error').textContent = ''
+  $('detail').close()
+  await load()
+}
+
+function draw() {
+  const counts = {}
+  data.apis.forEach(a => counts[a.label] = (counts[a.label] || 0) + 1)
+  $('summary').textContent = `${data.estate}: ${data.apis.length} APIs, highest risk first`
+  const search = $('search') || el('input', { id: 'search', type: 'search', placeholder: 'Search path, owner or data type', ariaLabel: 'Search', oninput: e => { text = e.target.value.toLowerCase(); rows() } })
+  const chip = (label, name) => el('button', { ariaPressed: String(only === label), onclick: () => { only = label; draw() } }, name)
+  $('filters').replaceChildren(chip('', `All ${data.apis.length}`), ...Object.entries(counts).map(([k, n]) => chip(k, `${k} ${n}`)), search)
+  rows()
+  extra()
+}
+
+function rows() {
+  const shown = data.apis.filter(a => (!only || a.label === only) && [a.id, a.path, a.owner, ...a.sensitive_types].join(' ').toLowerCase().includes(text))
+  $('rows').replaceChildren(...shown.map(a => el('tr', {},
+    el('td', { className: 'num' }, a.risk.toFixed(2)),
+    el('td', { className: 'tag ' + a.label }, a.label),
+    el('td', {}, el('button', { className: 'link', onclick: () => detail(a.id) }, el('code', {}, `${a.method} ${a.path}`)), a.findings.length ? el('div', { className: 'dim' }, a.findings.join('; ')) : null),
+    el('td', {}, a.sensitive_types.join(', ') || '-'),
+    el('td', {}, a.auth.observed.join(', ') || '-'),
+    el('td', {}, a.owner),
+    el('td', { className: 'num' }, String(a.traffic?.requests ?? 0)))))
+  if (!shown.length) $('rows').append(el('tr', {}, el('td', { colSpan: 7, className: 'dim' }, 'Nothing matches.')))
+}
+
+function extra() {
+  const parts = []
+  if (data.suggestions.length) parts.push(el('h2', {}, 'Possible duplicates'), el('div', { className: 'dim' }, 'These look alike, but not enough to merge automatically.'),
+    ...data.suggestions.map(s => el('div', { className: 'row bar' }, el('span', {}, el('code', {}, s.evidence), ` (${s.source}) may be `, el('code', {}, s.api), `, score ${s.score}`), el('button', { onclick: () => decide('', s.evidence_id, s.api) }, 'Merge'))))
+  const mine = data.decisions
+  if (mine.length) parts.push(el('h2', {}, 'Your corrections'), ...mine.map(d => el('div', { className: 'row bar' }, el('span', {}, `${d.kind === 'apart' ? 'Kept apart from' : 'Merged into'} `, el('code', {}, d.api)), el('button', { onclick: () => decide('/forget', d.evidence_id, d.api) }, 'Remove correction'))))
+  if (data.gaps.length) parts.push(el('h2', {}, 'Not covered by the code scan'), list(data.gaps))
+  if (data.unmatched.length) parts.push(el('h2', {}, 'Requests that matched nothing'), list(data.unmatched.map(u => `${u.method} ${u.path}: ${u.requests} requests, never answered`)))
+  $('extra').replaceChildren(...parts)
+}
+
+async function detail(id) {
+  const r = await fetch('/inventory/' + encodeURIComponent(id))
+  const a = await r.json()
+  if (!r.ok) { $('error').textContent = a.error; return }
+  $('detail').replaceChildren(
+    el('div', { className: 'row' }, el('h1', {}, el('code', {}, `${a.method} ${a.path}`)), el('button', { onclick: () => $('detail').close() }, 'Close')),
+    el('p', {}, el('span', { className: 'tag ' + a.label }, a.label), `, confidence ${Math.round(a.confidence * 100)}%, owner ${a.owner}, ${a.exposure}`),
+    el('h2', {}, 'Why this label'), list(a.reasons),
+    ...(a.findings.length ? [el('h2', {}, 'Problems'), list(a.findings)] : []),
+    ...(a.sensitive.length ? [el('h2', {}, 'Personal data seen'), list(a.sensitive.map(s => `${s.type} in ${s.where} (${s.matches} of ${s.values} values)`))] : []),
+    el('h2', {}, 'Evidence'),
+    ...a.evidence.map((e, i) => el('div', { className: 'row bar' }, el('span', {}, `${e.source}: `, el('code', {}, e.path), el('div', { className: 'dim' }, `${e.location}, match ${e.score}`)), i ? el('button', { onclick: () => decide('/undo', e.id, a.id) }, 'Not the same API') : null)),
+    el('h2', {}, 'History'), list(a.history.map(h => `${h.at}: ${h.change}`)))
+  $('detail').showModal()
+}
+
+load().catch(e => { $('summary').textContent = ''; $('error').textContent = 'Could not load the inventory: ' + e.message })
+</script>
+</body>
+</html>

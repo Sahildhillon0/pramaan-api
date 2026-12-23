@@ -22,6 +22,8 @@ A record of important choices, why they were made and what they cost.
 | [D-14](#d-14-start-with-crapi) | Start with crAPI | Superseded by D-15 | - |
 | [D-15](#d-15-start-with-our-own-test-app) | Start with our own test app, then crAPI | Proposed | S1 |
 | [D-16](#d-16-one-pseudonym-domain-for-all-object-ids) | One pseudonym domain for all object IDs | Proposed | S2 |
+| [D-17](#d-17-sqlite-and-a-plain-page-for-s1) | SQLite and a plain page for S1 | Proposed | S2 |
+| [D-18](#d-18-hide-unknown-path-words) | Hide unknown path words | Proposed | S2 |
 
 ---
 
@@ -169,3 +171,19 @@ A record of important choices, why they were made and what they cost.
 **Decision.** All object IDs share one domain. Identities, network sources and clients keep separate domains. Object types are added by the learner afterwards.
 
 **Consequences.** Links can be learned. Two unrelated objects with the same short number also look equal, so a binding needs repeated evidence, not one match.
+
+## D-17: SQLite and a plain page for S1
+
+**Context.** [D-12](#d-12-postgresql-and-redis-only) planned PostgreSQL, and the dashboard was planned in React.
+
+**Decision.** Use SQLite and one plain HTML page for S1. Move to PostgreSQL, Redis and React in S2, when the guard needs shared state and live findings.
+
+**Consequences.** S1 runs without Docker or extra packages. Storage sits behind one small class, so only that class should need to change. The page works only on the local machine and has no user accounts yet.
+
+## D-18: Hide unknown path words
+
+**Context.** `/people/ravi` and `/people/search` look the same to a machine. Storing every word would sometimes store a name.
+
+**Decision.** Keep a path word only if it appears in code or specs, or once five different callers have used it. Otherwise store a pseudonym.
+
+**Consequences.** Names in paths stay private. The cost is that a rarely used route missing from both code and specs appears as `/v2/{word}`. The API is still reported, but several such routes can look like one. A name that five callers visit would be revealed.

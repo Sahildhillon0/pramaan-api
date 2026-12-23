@@ -10,12 +10,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from discovery import engine
 from eval import baseline, leakscan, metrics
 from eval.files import read_jsonl, write_json, write_jsonl, write_text
 
 ROOT = Path(__file__).resolve().parent
 PRIVATE = ROOT / ".lab"
 SPEC = ROOT / "lab/paisabank/specs/openapi.json"
+ESTATE = ROOT / "lab/estates/paisabank.json"
 ANSWERS = ROOT / "eval/answers/apis.json"
 
 
@@ -41,7 +43,9 @@ def together(*jobs):
 
 def evaluate(lab, traffic_set, out):
     shutil.rmtree(out, ignore_errors=True)
-    log = call(lab, "-set", traffic_set, "-out", out, "-private", PRIVATE)
+    static, _ = engine.static_evidence(engine.load_estate(ESTATE))
+    write_json(out / "vocab.json", engine.vocabulary(static))
+    log = call(lab, "-set", traffic_set, "-out", out, "-private", PRIVATE, "-vocab", out / "vocab.json")
     events = read_jsonl(out / "input/events.jsonl")
     decisions = baseline.decide(events)
     inventory = baseline.discover(events, SPEC)
@@ -63,6 +67,7 @@ def fingerprint(folder):
 
 
 def main():
+    os.chdir(ROOT)
     parser = argparse.ArgumentParser(description="Run all S0 checks")
     parser.add_argument("--reserved", action="store_true",
                         help="also score the reserved set; keep this for the final evaluation in S6")

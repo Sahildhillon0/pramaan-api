@@ -3,6 +3,7 @@ package capture
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +22,8 @@ func newRecorder(t *testing.T, out io.Writer) *Recorder {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Recorder{Pseudonyms: p, TokenSecret: secret, Host: "test.local", Out: out}
+	return &Recorder{Pseudonyms: p, TokenSecret: secret, Host: "test.local", Out: out,
+		Vocabulary: map[string]bool{"accounts": true, "me": true, "auth": true, "otp": true, "verify": true, "api": true, "user": true, "admin": true, "videos": true, "login-with-token": true, "devices": true, "register": true}}
 }
 
 func send(t *testing.T, rec *Recorder, method, path, body, bearer, response string) *httptest.ResponseRecorder {
@@ -136,5 +138,43 @@ func TestVersionsStayReadable(t *testing.T) {
 		if got := lastEvent(t, &out).Path; got != want {
 			t.Errorf("%s: got %s", path, got)
 		}
+	}
+}
+
+func TestUnknownWordsStayHiddenUntilManyCallersUseThem(t *testing.T) {
+	var out, words bytes.Buffer
+	rec := newRecorder(t, &out)
+	rec.Words = &words
+	visit := func(caller int, path string) {
+		rec.Wrap(http.NotFoundHandler()).ServeHTTP(httptest.NewRecorder(), func() *http.Request {
+			r := httptest.NewRequest("GET", path, nil)
+			r.Header.Set("X-Forwarded-For", fmt.Sprintf("10.0.0.%d", caller))
+			return r
+		}())
+	}
+	for i := range 20 {
+		visit(i%4, "/v2/people/ravikumar")
+	}
+	for i := range 5 {
+		visit(i, "/v2/hidden-route")
+	}
+	if strings.Contains(out.String(), "ravikumar") || strings.Contains(words.String(), "ravikumar") {
+		t.Error("a name used by few callers was written")
+	}
+	if !strings.Contains(words.String(), "hidden-route") {
+		t.Error("a route used by many callers was not revealed")
+	}
+}
+
+func TestSensitiveTypesAreCountedNotStored(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	send(t, rec, "GET", "/v2/accounts/500100001001", "", "", `{"rows":[{"pan":"ABCPE1234F"},{"pan":"none"}]}`)
+	e := lastEvent(t, &out)
+	if f := e.ResponseFields[0]; f.Count != 2 || f.Sensitive["pan"] != 1 {
+		t.Errorf("unexpected field: %+v", f)
+	}
+	if e.PathParams[0].Sensitive != "account" {
+		t.Errorf("unexpected path parameter: %+v", e.PathParams[0])
 	}
 }

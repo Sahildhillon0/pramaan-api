@@ -205,8 +205,8 @@ Latency is measured by running the same load through (a) Envoy alone, (b) Envoy 
 | Stage | Architecture change |
 |---|---|
 | S0 | Test app with a capture proxy, crAPI behind pass-through Envoy, privacy library, evaluation harness |
-| S1 | Connectors, reconciler, PostgreSQL, control API, basic inventory page |
-| S2 | Guard, Redis, ownership learner, findings page |
+| S1 | Connectors, reconciler, SQLite store, local inventory API and page |
+| S2 | Guard, Redis, PostgreSQL, ownership learner, findings page |
 | S3 | Flow and contract learners, egress listener with mock third party |
 | S4 | Enforcement engine, overrides, rollback, kill switch |
 | S5 | Remaining connectors, dependency graph |

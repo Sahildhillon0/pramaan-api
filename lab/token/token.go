@@ -32,7 +32,7 @@ func Issue(secret []byte, c Claims) string {
 func Verify(secret []byte, raw string) (Claims, error) {
 	var c Claims
 	parts := strings.Split(raw, ".")
-	if len(parts) != 3 || !hmac.Equal([]byte(parts[2]), []byte(sign(secret, parts[0]+"."+parts[1]))) {
+	if len(secret) == 0 || len(parts) != 3 || !hmac.Equal([]byte(parts[2]), []byte(sign(secret, parts[0]+"."+parts[1]))) {
 		return c, errInvalid
 	}
 	body, err := base64.RawURLEncoding.DecodeString(parts[1])

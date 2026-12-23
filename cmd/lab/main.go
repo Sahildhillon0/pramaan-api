@@ -27,13 +27,14 @@ func main() {
 	out := flag.String("out", "runs/dev", "output folder")
 	private := flag.String("private", ".lab", "folder for the key and planted values, never committed")
 	leak := flag.Bool("break-privacy", false, "write raw paths on purpose, to check that the leak test fails")
+	vocab := flag.String("vocab", "", "JSON list of path words known from code and specs")
 	flag.Parse()
-	if err := run(*set, *out, *private, *leak); err != nil {
+	if err := run(*set, *out, *private, *vocab, *leak); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private string, leak bool) error {
+func run(set, out, private, vocab string, leak bool) error {
 	seed := uint64(1)
 	if set == "reserved" {
 		seed = 2
@@ -65,6 +66,15 @@ func run(set, out, private string, leak bool) error {
 	}
 	defer file.Close()
 	buffer := bufio.NewWriter(file)
+	words, err := os.Create(filepath.Join(out, "input", "words.jsonl"))
+	if err != nil {
+		return err
+	}
+	defer words.Close()
+	known, err := capture.LoadVocabulary(vocab)
+	if err != nil {
+		return err
+	}
 
 	signing := make([]byte, 32)
 	if _, err := rand.Read(signing); err != nil {
@@ -77,7 +87,7 @@ func run(set, out, private string, leak bool) error {
 		return err
 	}
 	recorder := &capture.Recorder{Pseudonyms: pseudonyms, TokenSecret: signing, Host: "api.paisabank.local",
-		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, LeakForTest: leak}
+		Partners: map[string]string{paisabank.PartnerKey: "settlement-partner"}, Out: buffer, Vocabulary: known, Words: words, LeakForTest: leak}
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
 	gateway := httptest.NewServer(recorder.Wrap(proxy))
 	defer gateway.Close()
@@ -121,7 +131,7 @@ func writePlanted(path string, users []*paisabank.User) error {
 	planted := map[string][]string{"partner_key": {paisabank.PartnerKey}}
 	for _, u := range users {
 		for kind, values := range map[string][]string{
-			"user_id": {u.ID}, "username": {u.Username}, "password": {u.Password}, "name": {u.Name},
+			"user_id": {u.ID}, "username": {u.Username}, "password": {u.Password}, "name": {u.Name}, "nickname": {u.Nick},
 			"phone": {u.Phone}, "pan": {u.PAN}, "aadhaar": {u.Aadhaar}, "card": {u.Card}, "otp": {u.OTP},
 			"profile_id": {u.ProfileID}, "customer_id": {u.CustomerID}, "account": u.Accounts, "statement": u.Statements,
 		} {

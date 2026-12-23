@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"pramaan/lab/token"
+	"pramaan/sensitive"
 )
 
 var testSecret = []byte("test-signing-secret")
@@ -98,14 +99,8 @@ func TestSeedIsRepeatableAndValid(t *testing.T) {
 		if a[i].PAN != b[i].PAN || a[i].ProfileID != b[i].ProfileID {
 			t.Fatal("seed is not repeatable")
 		}
-		if verhoeffSum(a[i].Aadhaar) != 0 || !strings.HasPrefix(a[i].Aadhaar, "9999") {
+		if !sensitive.Verhoeff(a[i].Aadhaar) || !strings.HasPrefix(a[i].Aadhaar, "9999") {
 			t.Errorf("bad Aadhaar-like value at %d", i)
 		}
-	}
-	if got := withVerhoeff("236"); got != "2363" {
-		t.Errorf("Verhoeff check digit: got %s", got)
-	}
-	if got := withLuhn("411111111111111"); got != "4111111111111111" {
-		t.Errorf("Luhn check digit: got %s", got)
 	}
 }

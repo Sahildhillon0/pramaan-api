@@ -1,0 +1,11 @@
+{
+  "name": "OWASP crAPI",
+  "code": ["datasets/crapi/src/services"],
+  "specs": ["datasets/crapi/src/openapi-spec/crapi-openapi-spec.json"],
+  "retired_specs": [],
+  "owners": {
+    "datasets/crapi/src/services/identity": "identity",
+    "datasets/crapi/src/services/community": "community",
+    "datasets/crapi/src/services/workshop": "workshop"
+  }
+}
