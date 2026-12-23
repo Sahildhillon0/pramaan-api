@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 (Foundation) is nearly complete.** The local lab, privacy layer and scoring harness work. crAPI and Envoy are waiting for Docker. **There is no PramaanAPI detector yet**; that starts in S1 and S2. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 (Foundation) is complete.** The local lab, privacy layer, scoring harness, and crAPI behind Envoy all work. **There is no PramaanAPI detector yet**; that starts in S1 and S2. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -91,7 +91,7 @@ Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN
 pramaan-api/
   run_s0.py       Runs every S0 check with one command
   cmd/lab/        Command that runs the lab
-  lab/            PaisaBank test app, traffic capture, labelled scenarios
+  lab/            PaisaBank test app, traffic capture, labelled scenarios, crAPI setup
   privacy/        Pseudonyms in Go and Python, with shared test vectors
   eval/           Answers, metrics, leak test and simple-rules baseline
 
@@ -114,7 +114,17 @@ This runs the tests, starts PaisaBank on this machine only, replays about 1,360 
 
 PaisaBank is **deliberately vulnerable**. All its people and numbers are synthetic. Do not expose it to a network.
 
-Docker is needed for crAPI and Envoy. See [ISS-17](ISSUES.md#iss-17-development-tools-are-missing).
+### crAPI behind Envoy
+
+This part needs Docker with Compose. The first run downloads several large images.
+
+```text
+python lab/crapi/check.py
+```
+
+It starts OWASP crAPI behind a pass-through Envoy at `http://127.0.0.1:8900`, then confirms that login works, that the harvested vehicle-ID attack succeeds, and that crAPI cannot reach the internet. Image versions are pinned. crAPI's AI chatbot is left out because it needs an external API key.
+
+To stop it, run `docker compose stop` in `lab/crapi`.
 
 ### Measured so far: simple rules, not PramaanAPI
 

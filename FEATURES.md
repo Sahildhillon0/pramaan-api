@@ -111,11 +111,11 @@ No dates are given because the team size and challenge deadlines are not recorde
 - [x] Replaying the same data gives the same report.
 - [x] The leak test passes, and fails when a leak is deliberately added.
 
-**Status on 23 December 2026:** the gate passes for PaisaBank with `python run_s0.py`. The lab has 6 shadow APIs, 5 zombie APIs, 12 attacks and 12 benign twins, plus a reserved set of 3 attacks and 3 twins.
+**Status on 23 December 2026: complete.** The gate passes for PaisaBank with `python run_s0.py`, and crAPI runs behind pass-through Envoy with `python lab/crapi/check.py`. The lab has 6 shadow APIs, 5 zombie APIs, 12 attacks and 12 benign twins, plus a reserved set of 3 attacks and 3 twins.
 
-**Still open in S0**
-- [ ] crAPI running behind pass-through Envoy (needs Docker).
-- [ ] An unsafe third-party response scenario. It needs outbound capture, so it moves to S3 with F-T6.
+**Moved to later stages**
+- Labelled crAPI traffic: S1 for discovery, S2 for attacks and benign twins.
+- An unsafe third-party response scenario: S3 with F-T6, because it needs outbound capture.
 
 ### S1: Discovery core
 

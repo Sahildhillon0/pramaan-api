@@ -187,7 +187,7 @@ var (
 	reEmail   = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 	reDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	reToken   = regexp.MustCompile(`^[A-Za-z0-9_-]*\d[A-Za-z0-9_-]*$`)
-	reWord    = regexp.MustCompile(`^(?:v\d{1,2}|[a-z][a-z_-]{0,39})$`)
+	reWord    = regexp.MustCompile(`^(?:v\d{1,2}(?:\.\d{1,2})?|[a-z][a-z_-]{0,39})$`)
 	reKey     = regexp.MustCompile(`^[A-Za-z_][A-Za-z_-]{0,39}\d{0,2}$`)
 )
 

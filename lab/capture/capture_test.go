@@ -123,3 +123,18 @@ func TestLargeBodiesPassThroughUnchanged(t *testing.T) {
 		t.Fatal("event should be marked truncated")
 	}
 }
+
+func TestVersionsStayReadable(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	for path, want := range map[string]string{
+		"/api/auth/v4.0/user/login-with-token": "/api/auth/v4.0/user/login-with-token",
+		"/api/v2/admin/videos/33":              "/api/v2/admin/videos/{integer}",
+		"/api/v2.7.1":                          "/api/{text}",
+	} {
+		send(t, rec, "GET", path, "", "", `{}`)
+		if got := lastEvent(t, &out).Path; got != want {
+			t.Errorf("%s: got %s", path, got)
+		}
+	}
+}

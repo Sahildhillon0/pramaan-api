@@ -33,7 +33,7 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-23](#iss-23-scope-is-larger-than-the-time-available) | Scope may be larger than the time available | High | All |
 | [ISS-24](#iss-24-deadlines-and-scoring-are-unknown) | Deadlines and scoring are unknown | High | Now |
 | [ISS-25](#iss-25-a-plain-word-in-a-path-can-be-personal) | A plain word in a path can be personal | High | S1 |
-| [ISS-26](#iss-26-the-lab-is-not-yet-behind-envoy) | The lab is not yet behind Envoy | Medium | S2 |
+| [ISS-26](#iss-26-capture-does-not-run-inside-envoy-yet) | Capture does not run inside Envoy yet | Medium | S2 |
 
 ---
 
@@ -55,9 +55,9 @@ The problem statement does not give deadlines, team rules or scoring weights. Th
 
 ### ISS-17: Development tools are missing
 
-Go and Python are now installed on the first development machine, and `run_s0.py` passes there. **Docker is still missing.** On Windows it needs WSL, administrator rights and usually a restart.
+Go, Python and Docker now work on the first development machine. On Windows, Docker needs WSL, administrator rights and a restart.
 
-**Done when:** Docker runs crAPI and Envoy, and each developer's machine passes `python run_s0.py`.
+**Done when:** every teammate's machine passes `python run_s0.py` and `python lab/crapi/check.py`.
 
 ## Discovery
 
@@ -223,11 +223,11 @@ Capture keeps lowercase words in paths, because `/accounts` must stay readable. 
 **Plan:** in S1, keep only words known from code, specs and configs, or seen from many different callers. Replace the rest.
 **Done when:** the leak test includes a username in a path and still passes.
 
-### ISS-26: The lab is not yet behind Envoy
+### ISS-26: Capture does not run inside Envoy yet
 
-Capture is currently a Go proxy. It proves the event format and privacy rules but says nothing about Envoy's behaviour or latency.
+Envoy passes crAPI traffic through, but capture is still a separate Go proxy used only with PaisaBank. It proves the event format and privacy rules but says nothing about Envoy's capture behaviour or latency.
 
-**Plan:** keep the event format fixed and connect the same code to `ext_proc` once Docker is available. Publish no latency figure before then.
+**Plan:** keep the event format fixed and connect the same code to Envoy through `ext_proc` in S2. Publish no latency figure before then.
 **Done when:** the same scenarios give the same events through Envoy.
 
 ## Adding an issue
