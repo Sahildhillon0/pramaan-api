@@ -181,6 +181,21 @@ class Api(Base):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
+    def test_an_old_failure_does_not_hide_a_database_that_is_back(self):
+        fake, store = mock.Mock(OperationalError=OSError), object.__new__(type(self.store))
+        store.where, store.failed, store.worked, store.postgres = "postgresql://x", None, 0, True
+
+        def slow_failure(*_, **__):
+            fake.connect.side_effect = None
+            store._open()
+            raise OSError("started while the database was down")
+
+        fake.connect.side_effect = slow_failure
+        with mock.patch.dict("sys.modules", {"psycopg": fake, "psycopg.rows": mock.Mock()}):
+            with self.assertRaises(OSError):
+                store._open()
+            store._open()
+
     def test_a_stopped_database_is_answered_quickly(self):
         class Down(Exception):
             pass

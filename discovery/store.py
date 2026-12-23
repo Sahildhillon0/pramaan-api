@@ -23,7 +23,7 @@ class Store:
 
     # a file path means SQLite, a postgresql:// address means PostgreSQL
     def __init__(self, where):
-        self.where, self.failed = str(where), None
+        self.where, self.failed, self.worked = str(where), None, 0
         self.postgres = self.where.startswith("postgresql://")
         if not self.postgres:
             Path(where).parent.mkdir(parents=True, exist_ok=True)
@@ -36,11 +36,16 @@ class Store:
             # looking up a stopped database takes seconds, so waiting callers share one failure
             if self.failed and time.monotonic() - self.failed[0] < 1:
                 raise psycopg.OperationalError(self.failed[1])
+            began = time.perf_counter()
             try:
-                return psycopg.connect(self.where, row_factory=dict_row, connect_timeout=2)
+                db = psycopg.connect(self.where, row_factory=dict_row, connect_timeout=2)
             except psycopg.OperationalError as e:
-                self.failed = time.monotonic(), str(e)
+                # a slow attempt from before the last success says nothing about now
+                if self.worked < began:
+                    self.failed = time.monotonic(), str(e)
                 raise
+            self.failed, self.worked = None, time.perf_counter()
+            return db
         db = sqlite3.connect(self.where)
         db.row_factory = sqlite3.Row
         return db

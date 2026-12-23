@@ -340,7 +340,7 @@ The guard writes its log every 0.2 seconds so that requests never wait. If the p
 
 **Plan:** measure the loss under load, and decide whether a second copy outside the process is worth its cost.
 **Done when:** the loss after a crash under load is reported.
-**Closed on 24 December 2026:** at 1,000 requests a second, 7 to 21 decisions were lost in fourteen tries, and traffic continued. A second copy outside the process is not worth its cost for the lab.
+**Closed on 24 December 2026:** at 1,000 requests a second, 7 to 21 decisions were lost in seventeen tries, and traffic continued. A second copy outside the process is not worth its cost for the lab.
 
 ### ISS-37: Some deployment files cannot be read
 
@@ -362,6 +362,11 @@ Some IDs never appear in a normal user's own lists, so the guard cannot learn wh
 
 **Plan:** list the APIs whose records have no learned owner, so that a person can name the owner field or mark the route as private.
 **Done when:** such routes are shown on the page, and a new unseen attack of this kind is stopped.
+**Mostly fixed on 24 December 2026:** the guard now checks whose data is in the answers ([how](DESIGN.md#53-worked-example-ravi)). The same attack is stopped after 2 of 16 records, three new ones after 2 or 3, and no normal request is refused. The Enforcement page lists the APIs without ownership data. What remains:
+- We wrote the new attacks together with the fix. **This stays open until an unseen attack of this kind is stopped.**
+- If the answers contain nothing with a known owner, for example only a name, the guard still only alerts. Marking the API as private helps.
+- Someone who is already blocked and opens their own page there for the first time is refused until the block ends.
+- Staff who misuse such an API are reported, not stopped.
 
 ### ISS-40: A stolen partner key is not noticed
 

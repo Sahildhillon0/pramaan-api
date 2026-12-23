@@ -71,6 +71,13 @@ class Learning(unittest.TestCase):
         self.assertEqual(m["aliases"], {"from": "account"})
         self.assertIn(("GET /v2/accounts/{} p1", "account"), {(b["parameter"], b["type"]) for b in m["bindings"]})
 
+    def test_apis_without_owner_data_are_listed(self):
+        apis = [{"method": "GET", "path": p, "label": "active", "sensitive_types": [], "evidence": []} for p in ("/v2/accounts/{integer}", "/v1/customers/{integer}", "/check/{integer}", "/v2/feed")]
+        build = lambda **k: model.build(normal(), {"apis": apis}, outbound=[event("o", "x", "GET", "/check/{integer}") | {"direction": "outbound", "host": "kyc"}], **k)
+        self.assertEqual(build()["no_owner_data"], ["GET /v1/customers/{}"])
+        marked = build(private=["GET /v1/customers/{}"])
+        self.assertEqual((marked["no_owner_data"], marked["slots"]["GET /v*/customers/{} p1"]["privacy"]), ([], 0.95))
+
     def test_staff_need_two_people(self):
         def staff(n, role):
             return [event(f"s{role}{n}{i}", f"{role}{n}", "GET", "/v2/support/{integer}", [("3", f"a{i}")], role=role) for i in range(6)]

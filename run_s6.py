@@ -24,7 +24,7 @@ os.environ["PRAMAAN_RUN"] = "runs/s6"
 RUN = s2.RUN = ROOT / "runs/s6"
 RESULTS = ROOT / "eval/results"
 # each set has its own people, and the model is trained on their normal traffic
-SETS = {"dev": 1, "reserved": 2, "blind": 3, "limits": 4, "keys": 5}
+SETS = {"dev": 1, "reserved": 2, "blind": 3, "limits": 4, "keys": 5, "owners": 6}
 MODES = ("watch", "enforce", "strict")
 RATES = (300, 1000, 3000)
 CRASHES, CRASH_RATE = 3, 1000
@@ -161,12 +161,15 @@ def main():
     scores = dict(zip(SETS, together(*[lambda n=n: score_set(lab, estate, vocab, n) for n in SETS])))
     text = (ROOT / "lab/traffic/blind.go").read_text(encoding="utf-8")
     check("The unseen attacks have not been edited", hashlib.sha256(text.encode()).hexdigest() == UNSEEN)
-    dev, kept, unseen, limits, keys = (scores[n] for n in SETS)
+    dev, kept, unseen, limits, keys, owners = (scores[n] for n in SETS)
     check("Development attacks", dev["detected"] == dev["attacks"], f"{dev['detected']} of {dev['attacks']}")
     check("Reserved attacks, after one fix", kept["detected"] == kept["attacks"], f"{kept['detected']} of {kept['attacks']}, first score {first[1]['detected']} of {first[1]['attacks']}")
-    check("First unseen set, after the partner key fix", unseen["detected"] >= first[2]["detected"], f"{unseen['detected']} of {unseen['attacks']}, first score {first[2]['detected']} of {first[2]['attacks']}")
+    check("First unseen set, after two fixes", unseen["detected"] >= first[2]["detected"], f"{unseen['detected']} of {unseen['attacks']}, first score {first[2]['detected']} of {first[2]['attacks']}")
     check("Stolen partner keys", keys["detected"] == keys["attacks"] and keys["normal_disrupted"] == keys["normal_refused"]["enforce"] == 0,
           f"{keys['detected']} of {keys['attacks']}, records read {keys['records_read']['watch']}, enforcing {keys['records_read']['enforce']}, strict {keys['records_read']['strict']}; strict also refuses {keys['normal_refused']['strict']} calls from a partner that moved")
+    check("Guessed IDs on an API without history", owners["detected"] == owners["attacks"] and owners["normal_disrupted"] == max(owners["normal_refused"].values()) == 0
+          and all(a["records_read"]["enforce"] <= 3 for a in owners["by_attack"].values()) and unseen["by_attack"]["custom_id_walk"]["records_read"]["enforce"] <= 3,
+          f"{owners['detected']} of {owners['attacks']}, records read {owners['records_read']['watch']}, enforcing {owners['records_read']['enforce']}; no own page refused")
     normal, hurt = (sum(scores[n][k] for n in ("dev", "reserved", "blind")) for k in ("normal_requests", "normal_disrupted"))
     check("Normal requests disrupted are at most 0.1%", hurt <= normal * 0.001 and all(max(scores[n]["normal_refused"].values()) == 0 for n in ("dev", "reserved", "blind")), f"{hurt} of {normal}")
     check("Every request has one decision", all(s["decisions"] == 1 for s in scores.values()))

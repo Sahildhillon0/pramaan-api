@@ -255,7 +255,7 @@ One contract is written per API, to `contracts.json`. Example (values shortened)
 
 ### 4.8 New APIs and releases
 
-1. A new API has no contract or order rules, so those detectors stay silent. BOLA on a learning route stops at `alert`.
+1. A new API has no contract or order rules, so those detectors stay silent. BOLA on a learning route stops at `alert`, unless the answers prove it (5.3).
 2. If at least 5 users, and at least half of those using a step, break the same order rule within 2 hours, it is treated as a likely release. The action stops at `alert` and the page shows one "possible release" finding instead of one per user.
 3. After checking the change, train the model again.
 
@@ -326,6 +326,13 @@ Weights and thresholds are hand-set starting values. They are in `guard/engine.g
 
 In this default setting Ravi can still read up to three records before he is blocked. That is the cost of not punishing a single unusual click. Routes with reliable ownership data can use **strict mode**, which refuses the first request for an object with a known different owner. See [ISS-21](ISSUES.md#iss-21-some-records-are-read-before-a-block).
 
+**APIs without history.** Some IDs never appear in normal traffic, so nobody is known to own them. The guard then looks at the answer:
+
+- It shows data that belongs to another user, such as their account number: alert. After two such records in 24 hours, the next one is judged like any other record without ownership and can be refused.
+- It shows only the caller's own data: the record is remembered as theirs and keeps working. If the same own data comes back for a second record, it proves nothing, because some APIs add it to every answer.
+- Staff and partners only cause alerts here. So does an API where at least 5 users, and half of all users opening such records, get such answers, because that looks like a new feature.
+- APIs without ownership data are listed on the Enforcement page. A person can mark them in `private_routes`.
+
 ### 5.4 Multi-step incidents
 
 Findings by the same user within 24 hours are linked. A sign-in attack has no user yet, so it is linked by network source to what that source does next. Sharing an address alone never links two users, because an office shares one.
@@ -363,7 +370,7 @@ Every finding shows a plain-language reason, contributing signals and weights, p
 
 - One event cannot exceed `alert`, except on routes explicitly set to strict mode.
 - Block needs at least two signals.
-- Learning routes cannot exceed `alert`.
+- Learning routes cannot exceed `alert`, unless the answers for two records showed data that belongs to other users.
 - If a challenge is not possible (no step-up path, a partner, or nobody signed in), rate-limit is used instead.
 - Each repeat within 24 hours doubles the duration. No automatic action lasts longer than 24 hours.
 - A level is never lowered while its action is active. It ends at expiry, or when a person cancels it.

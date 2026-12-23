@@ -142,6 +142,14 @@ def routes(inventory):
             for a in (inventory or {"apis": []})["apis"]}
 
 
+def without_owner(inventory, slots, staff, outbound):
+    known = {s.split(" ", 1)[1] for s in staff}
+    ours = {f"{e['method']} {shape(e['path'])}" for e in outbound}
+    names = {f"{a['method']} {shape(a['path'])}": [f"{a['method']} {family(a['path'])} p{n}" for n in range(1, shape(a["path"]).count("{}") + 1)]
+             for a in (inventory or {"apis": []})["apis"]}
+    return sorted(r for r, keys in names.items() if r not in ours and any(k not in known and slots.get(k, {"identities": 0})["identities"] < MIN_IDENTITIES for k in keys))
+
+
 def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbound=(), approved=(), private=(), moved=()):
     skip = {d["request_id"] for d in decisions if d["risk"] >= SUSPICIOUS}
     trusted = [e for e in events if e["request_id"] not in skip]
@@ -154,14 +162,18 @@ def build(events, inventory=None, decisions=(), grants=(), staff_roles=(), outbo
     slots = learn_slots(rows, edges, aliases)
     for name in private:
         method, path = name.split(" ")
-        for slot in slots:
-            if slot.startswith(f"{method} {family(path)} p"):
-                slots[slot] = {**slots[slot], "privacy": max(slots[slot]["privacy"], 0.95)}
+        for n in range(1, path.count("{") + 1):
+            slot = f"{method} {family(path)} p{n}"
+            old = slots.get(slot, {"identities": 0, "privacy": 0})
+            # a person's word also counts for an API without history
+            slots[slot] = {"identities": max(old["identities"], MIN_IDENTITIES), "privacy": max(old["privacy"], 0.95)}
+    staff = learn_staff(rows, edges, aliases, staff_roles)
     model = {
         "fields": dict(sorted(kinds.items())), "slots": dict(sorted(slots.items())),
         "aliases": aliases, "bindings": bindings,
         "routes": routes(inventory),
-        "staff": learn_staff(rows, edges, aliases, staff_roles),
+        "staff_roles": sorted(staff_roles), "no_owner_data": without_owner(inventory, slots, staff, outbound),
+        "staff": staff,
         "edges": [{"identity": w, "type": t, "object": v, "kind": k, "confidence": c, "source": s} for (w, t, v), (k, c, s) in sorted(edges.items())],
     }
     model |= rules.build(trusted, outbound, inventory, staff_roles, approved, moved)

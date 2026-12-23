@@ -1,7 +1,7 @@
 import { usePoll } from './api'
 import { Code, Table } from './ui'
 
-const SETS = { dev: 'Development', reserved: 'Reserved, after one fix', blind: 'First unseen set, after the key fix', keys: 'Stolen partner keys', limits: 'Known limits' }
+const SETS = { dev: 'Development', reserved: 'Reserved, after one fix', blind: 'First unseen set, after two fixes', keys: 'Stolen partner keys', owners: 'Guessed IDs, API without history', limits: 'Known limits' }
 const share = (a, b) => `${a} of ${b}`
 
 export default function Evaluation() {

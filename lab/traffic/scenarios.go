@@ -72,6 +72,8 @@ func Scripts(set string, users []*paisabank.User) ([]Script, error) {
 		b.estate()
 	case "keys":
 		b.keys()
+	case "owners":
+		b.owners()
 	case "limits":
 		b.limits()
 	case "blind":

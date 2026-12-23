@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: all stages, S0 to S6, are complete.** On 11 attacks it had never seen, the detector found 10 and disrupted none of 1,049 normal requests. The one it missed has since been fixed, but attackers still read about half the records ([final evaluation](docs/EVALUATION.md)). PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: all stages, S0 to S6, are complete.** On 11 attacks it had never seen, the detector found 10 and disrupted none of 1,049 normal requests. Attackers still read about half the records. Two weaknesses it showed have since been fixed, and a new unseen set is needed to score those fixes fairly ([final evaluation](docs/EVALUATION.md)). PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects ten types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -295,7 +295,7 @@ python run_demo.py         the whole demo from an empty database
 | Development | 17 of 17 | 0 of 1,215 | 99 / 27 |
 
 - **Missed at first:** a stolen partner key. A key used from a new address now raises an alert on the first request. The set then scores 11 of 11, but it is no longer unseen. Nothing is blocked unless the API is strict, because a partner that moves its server looks the same.
-- **Detected but not stopped:** guessed customer IDs, because normal traffic never shows who owns them.
+- **Detected but not stopped at first:** guessed customer IDs, on an API without history. The guard now also checks whose data is in the answers, and stops the guessing after 2 of 16 records. This was fixed after the first score too.
 - **Speed:** no request failed at 3,000 a second, and the guard added about 0.6 ms at p50 and 1.4 ms at p99.
 - **Akto:** both find 33 of 33 APIs from the same traffic. Akto's attack detection was not tested, so this is not a claim to be better at it.
 

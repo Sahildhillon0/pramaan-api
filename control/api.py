@@ -26,12 +26,15 @@ class Control:
         if ROLES.index(who["role"]) < ROLES.index(role):
             raise Refused(403, f"this needs the {role} role")
 
-    def rules(self):
+    def model(self):
         path = self.models / f"{self.store.document()['policy']['model']}.json"
         try:
-            flows = json.loads(path.read_text(encoding="utf-8"))["flows"]
-        except (OSError, ValueError, KeyError):
-            return []
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def rules(self, model):
+        flows = model.get("flows", {})
         return [{"route": step, "after": r["after"], "once": r["once"], "objects": r["objects"], "people": r["people"]} for steps in flows.values() for step, r in sorted(steps.items())]
 
     def get(self, path, who):
@@ -40,7 +43,8 @@ class Control:
         if path == "/actions":
             return {"actions": self.store.actions(), "overrides": self.store.overrides(), "refused": self.live.refused()}
         if path == "/policy":
-            return {**self.store.policies(), "guards": self.link.guards(), "problem": self.link.problem, "models": sorted(p.stem for p in self.models.glob("m-*.json")), "routes": self.live.preview(), "rules": self.rules()}
+            model = self.model()
+            return {**self.store.policies(), "guards": self.link.guards(), "problem": self.link.problem, "models": sorted(p.stem for p in self.models.glob("m-*.json")), "routes": self.live.preview(), "rules": self.rules(model), "no_owner_data": model.get("no_owner_data", [])}
         if path == "/evaluation":
             return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(RESULTS.glob("*.json"))}
         if path == "/audit":

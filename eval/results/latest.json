@@ -1,22 +1,22 @@
 {
-  "after_commit": "87bfa4d",
+  "after_commit": "aa10810",
   "crash": {
     "rate": 1000,
     "runs": [
       {
-        "answered_after": 1466,
-        "answered_before": 2534,
+        "answered_after": 1602,
+        "answered_before": 2398,
+        "lost": 12
+      },
+      {
+        "answered_after": 1468,
+        "answered_before": 2532,
         "lost": 11
       },
       {
-        "answered_after": 1230,
-        "answered_before": 2770,
-        "lost": 19
-      },
-      {
-        "answered_after": 1291,
-        "answered_before": 2709,
-        "lost": 11
+        "answered_after": 1373,
+        "answered_before": 2627,
+        "lost": 17
       }
     ]
   },
@@ -31,8 +31,8 @@
     "two guards, random": {
       "attacks": 17,
       "detected": 17,
-      "normal_refused": 20,
-      "records_read": 44
+      "normal_refused": 19,
+      "records_read": 43
     },
     "two guards, same user to the same guard": {
       "attacks": 17,
@@ -46,18 +46,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.458,
-        "p95_ms": 0.642,
-        "p99_ms": 0.764,
+        "p50_ms": 0.46,
+        "p95_ms": 0.629,
+        "p99_ms": 0.88,
         "requests": 1200
       },
       "rate": 300,
       "warmup_each": 300,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.958,
-        "p95_ms": 1.248,
-        "p99_ms": 1.532,
+        "p50_ms": 0.923,
+        "p95_ms": 1.077,
+        "p99_ms": 1.467,
         "requests": 1200
       }
     },
@@ -65,18 +65,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.335,
-        "p95_ms": 0.407,
-        "p99_ms": 0.576,
+        "p50_ms": 0.326,
+        "p95_ms": 0.388,
+        "p99_ms": 0.519,
         "requests": 4000
       },
       "rate": 1000,
       "warmup_each": 1000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.921,
-        "p95_ms": 1.24,
-        "p99_ms": 1.78,
+        "p50_ms": 0.901,
+        "p95_ms": 1.058,
+        "p99_ms": 1.44,
         "requests": 4000
       }
     },
@@ -84,18 +84,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.314,
-        "p95_ms": 0.379,
-        "p99_ms": 0.499,
+        "p50_ms": 0.31,
+        "p95_ms": 0.364,
+        "p99_ms": 0.455,
         "requests": 12000
       },
       "rate": 3000,
       "warmup_each": 3000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.916,
-        "p95_ms": 1.514,
-        "p99_ms": 1.834,
+        "p50_ms": 0.894,
+        "p95_ms": 1.479,
+        "p99_ms": 1.806,
         "requests": 12000
       }
     }
@@ -126,11 +126,11 @@
         "custom_id_walk": {
           "detected": true,
           "records_read": {
-            "enforce": 16,
-            "strict": 16,
+            "enforce": 2,
+            "strict": 2,
             "watch": 16
           },
-          "seconds_to_alert": 396.2
+          "seconds_to_alert": 0.0
         },
         "order_chain_abuse": {
           "detected": true,
@@ -180,8 +180,8 @@
         "search_to_accounts": {
           "detected": true,
           "records_read": {
-            "enforce": 9,
-            "strict": 6,
+            "enforce": 8,
+            "strict": 5,
             "watch": 10
           },
           "seconds_to_alert": 0.0
@@ -209,7 +209,7 @@
       "detected": 11,
       "incidents": 5,
       "leaks": 0,
-      "model": "m-de1ece8da6",
+      "model": "m-13430cef07",
       "normal_alerted": 9,
       "normal_disrupted": 0,
       "normal_refused": {
@@ -219,8 +219,8 @@
       },
       "normal_requests": 1049,
       "records_read": {
-        "enforce": 49,
-        "strict": 44,
+        "enforce": 34,
+        "strict": 29,
         "watch": 99
       }
     },
@@ -385,7 +385,7 @@
       "detected": 17,
       "incidents": 3,
       "leaks": 0,
-      "model": "m-e0759abd9b",
+      "model": "m-6a07eafc30",
       "normal_alerted": 26,
       "normal_disrupted": 0,
       "normal_refused": {
@@ -435,7 +435,7 @@
       "detected": 3,
       "incidents": 1,
       "leaks": 0,
-      "model": "m-c6f9e62118",
+      "model": "m-179b905e14",
       "normal_alerted": 16,
       "normal_disrupted": 0,
       "normal_refused": {
@@ -494,7 +494,7 @@
       "detected": 4,
       "incidents": 1,
       "leaks": 0,
-      "model": "m-d97d797f9e",
+      "model": "m-5b23df4cd8",
       "normal_alerted": 1,
       "normal_disrupted": 8,
       "normal_refused": {
@@ -507,6 +507,56 @@
         "enforce": 236,
         "strict": 234,
         "watch": 432
+      }
+    },
+    "owners": {
+      "attacks": 3,
+      "by_attack": {
+        "guessed_customers": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 2,
+            "watch": 20
+          },
+          "seconds_to_alert": 0.0
+        },
+        "guessed_customers_between_own": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 2,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        },
+        "guessed_customers_slow": {
+          "detected": true,
+          "records_read": {
+            "enforce": 3,
+            "strict": 3,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        }
+      },
+      "decisions": 1.0,
+      "detected": 3,
+      "incidents": 0,
+      "leaks": 0,
+      "model": "m-e8bbc50c7f",
+      "normal_alerted": 11,
+      "normal_disrupted": 0,
+      "normal_refused": {
+        "enforce": 0,
+        "strict": 0,
+        "watch": 0
+      },
+      "normal_requests": 1026,
+      "records_read": {
+        "enforce": 7,
+        "strict": 7,
+        "watch": 44
       }
     },
     "reserved": {
@@ -544,7 +594,7 @@
       "detected": 3,
       "incidents": 0,
       "leaks": 0,
-      "model": "m-dcbb73bb1a",
+      "model": "m-8464192517",
       "normal_alerted": 15,
       "normal_disrupted": 0,
       "normal_refused": {

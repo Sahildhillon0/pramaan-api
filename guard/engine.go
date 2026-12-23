@@ -71,6 +71,7 @@ type Model struct {
 	Contracts      map[string]Contract          `json:"contracts"`
 	Providers      map[string]Provider          `json:"providers"`
 	Keys           map[string]Key               `json:"keys"`
+	StaffRoles     []string                     `json:"staff_roles"`
 	Edges          []Edge                       `json:"edges"`
 }
 
@@ -124,6 +125,8 @@ type person struct {
 	incomplete map[string]bool
 	streak     map[string]int
 	step       map[string]string
+	foreign    map[object]time.Time
+	shown      map[string]object
 }
 
 type Engine struct {
@@ -166,7 +169,7 @@ func New(m Model) *Engine {
 func (g *Engine) person(id string) *person {
 	p := g.people[id]
 	if p == nil {
-		p = &person{map[object]Edge{}, map[object]Edge{}, map[object]time.Time{}, map[string]bool{}, map[string]int{}, map[string]string{}}
+		p = &person{map[object]Edge{}, map[object]Edge{}, map[object]time.Time{}, map[string]bool{}, map[string]int{}, map[string]string{}, map[object]time.Time{}, map[string]object{}}
 		g.people[id] = p
 	}
 	return p
@@ -336,6 +339,12 @@ func (g *Engine) judge(d Decision, p *person, u use, e *capture.Event, at time.T
 			gate = 0
 		}
 	}
+	proof := 0
+	if learning {
+		if proof = p.proof(u.object.kind, at); proof >= 2 && g.mayStop(d, at) {
+			learning, gate = false, 1
+		}
+	}
 	usual, staff := g.model.Staff[d.Role+" "+slotKey]
 	if staff {
 		gate = max(gate, 0.9)
@@ -377,6 +386,7 @@ func (g *Engine) judge(d Decision, p *person, u use, e *capture.Event, at time.T
 	signals = append(signals,
 		Signal{"other_owner", 0.55, owner, "this " + u.object.kind + " belongs to someone else"},
 		Signal{"many_objects", 0.60, min(1, max(0, float64(distinct-1)/4)), fmt.Sprintf("%d different %s records without ownership in 24 hours", distinct, u.object.kind)},
+		Signal{"answers_of_others", 0.65, min(1, float64(proof)/2), fmt.Sprintf("the answers for %d of these records contained data that belongs to other users", proof)},
 		Signal{"regular_steps", 0.35, b2f(p.streak[slotKey] >= 2), "the IDs change in regular steps"},
 		Signal{"risky_route", 0.15, b2f(info.Label == "zombie" || info.Label == "shadow"), "the API is labelled " + info.Label})
 	signals = slices.DeleteFunc(signals, func(s Signal) bool { return s.Strength == 0 })
@@ -440,7 +450,7 @@ func (g *Engine) Finish(e *capture.Event, d Decision) Decision {
 		return d
 	}
 	g.remember(c, d)
-	for _, n := range append(g.spread(plain, c), g.exposure(plain, c)) {
+	for _, n := range append(g.spread(plain, c), g.exposure(plain, c), g.answered(plain, c)) {
 		if worse(n, d) {
 			d = n
 		}
@@ -492,11 +502,7 @@ func (g *Engine) Learn(e *capture.Event, d Decision) {
 		for _, v := range f.Values {
 			if !echoed[v] {
 				edge := Edge{e.Identity.ID, noun, v, kind, confidence, field, e.Time}
-				key := object{noun, v}
-				if old, ok := p.live[key]; (ok || len(p.live) < maxObjects) && rank(old.Kind) < rank(kind) {
-					p.live[key] = edge
-				}
-				g.add(edge)
+				g.grant(p, edge)
 			}
 		}
 	}
