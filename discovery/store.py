@@ -1,6 +1,7 @@
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -22,7 +23,7 @@ class Store:
 
     # a file path means SQLite, a postgresql:// address means PostgreSQL
     def __init__(self, where):
-        self.where = str(where)
+        self.where, self.failed = str(where), None
         self.postgres = self.where.startswith("postgresql://")
         if not self.postgres:
             Path(where).parent.mkdir(parents=True, exist_ok=True)
@@ -32,7 +33,14 @@ class Store:
         if self.postgres:
             import psycopg
             from psycopg.rows import dict_row
-            return psycopg.connect(self.where, row_factory=dict_row, connect_timeout=2)
+            # looking up a stopped database takes seconds, so waiting callers share one failure
+            if self.failed and time.monotonic() - self.failed[0] < 1:
+                raise psycopg.OperationalError(self.failed[1])
+            try:
+                return psycopg.connect(self.where, row_factory=dict_row, connect_timeout=2)
+            except psycopg.OperationalError as e:
+                self.failed = time.monotonic(), str(e)
+                raise
         db = sqlite3.connect(self.where)
         db.row_factory = sqlite3.Row
         return db

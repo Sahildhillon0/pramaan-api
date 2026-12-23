@@ -1,11 +1,13 @@
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 from control.api import Control
 from control.link import ACTIONS, CONTROL, Link
@@ -179,6 +181,30 @@ class Api(Base):
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
+    def test_a_stopped_database_is_answered_quickly(self):
+        class Down(Exception):
+            pass
+        tries = []
+
+        def connect(*args, **kwargs):
+            tries.append(1)
+            time.sleep(0.2)
+            raise Down("no such host")
+        fake = mock.Mock(connect=connect, OperationalError=Down)
+        with mock.patch.dict("sys.modules", {"psycopg": fake, "psycopg.rows": mock.Mock()}):
+            self.store.postgres = True
+            jobs = [threading.Thread(target=self.store_fails) for _ in range(8)]
+            began = time.monotonic()
+            [j.start() for j in jobs]
+            [j.join() for j in jobs]
+            self.store.postgres = False
+        self.assertLess(time.monotonic() - began, 1)
+        self.assertLess(len(tries), 4)
+
+    def store_fails(self):
+        with self.assertRaises(Exception):
+            self.store.document()
+
     def test_roles(self):
         change = {"on": True, "reason": "test"}
         for key, get, audit, override, kill in (("", 401, 401, 401, 401), ("wrong", 401, 401, 401, 401), ("k-eve", 200, 403, 403, 403), ("k-ana", 200, 200, 200, 403), ("k-boss", 200, 200, 200, 200)):
@@ -186,6 +212,7 @@ class Api(Base):
                    self.call("POST", "/overrides", key, {"effect": "allow", "scope": {"identity": "k1.a"}, "seconds": 60, "reason": "x"})[0], self.call("POST", "/policy/kill-switch", key, change)[0])
             self.assertEqual(got, (get, audit, override, kill), key)
         self.assertEqual(self.call("GET", "/")[0], 200)
+        self.assertEqual((self.call("GET", "/evaluation")[0], sorted(json.loads(self.call("GET", "/evaluation", "k-eve")[1]))), (401, ["akto", "first", "latest"]))
         self.assertEqual(self.call("PATCH", "/findings/x", "k-eve", {"status": "open"})[0], 403)
         self.assertEqual(self.call("POST", "/inventory/merges", "k-eve", {"evidence_id": "a", "api": "b"})[0], 403)
 

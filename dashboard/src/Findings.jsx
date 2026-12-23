@@ -2,6 +2,12 @@ import { useState } from 'react'
 import { LEVEL, call, short, usePoll, when } from './api'
 import { Ask, Code, Dialog, Table, Tag } from './ui'
 
+function save(data) {
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })), download: 'pramaan-findings.json' })
+  link.click()
+  URL.revokeObjectURL(link.href)
+}
+
 const STATUS = { open: 'open', confirmed: 'real attack', dismissed: 'false alarm', allowed: 'allowed access' }
 
 export default function Findings({ can }) {
@@ -24,6 +30,7 @@ export default function Findings({ can }) {
     <div className="bar">
       <button aria-pressed={!only} onClick={() => setOnly('')}>All {data.findings.length}</button>
       {Object.entries(STATUS).map(([k, name]) => <button key={k} aria-pressed={only === k} onClick={() => setOnly(k)}>{name} {data.findings.filter(f => f.status === k).length}</button>)}
+      <button className="right" onClick={() => save({ findings: shown, incidents: data.incidents })}>Export as JSON</button>
     </div>
     <Table heads={['Priority', 'Level', 'What happened', 'User', 'API', 'Status']} empty="Nothing here.">
       {shown.map(f => <tr key={f.id}>

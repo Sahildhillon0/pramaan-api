@@ -1,0 +1,24 @@
+name: pramaan-akto
+services:
+  mongo:
+    image: mongo:7.0.4
+    networks: [closed]
+  dashboard:
+    image: aktosecurity/akto-api-security-dashboard@sha256:87c64a4040b956ac92bcf176ebc829000c1ee986fcc5d013863581d77cfc2ccd
+    environment:
+      AKTO_MONGO_CONN: mongodb://mongo:27017/admini
+      AKTO_CONFIG_NAME: staging
+      AKTO_ACCOUNT_NAME: Helios
+      AKTO_TRAFFIC_BATCH_SIZE: "100"
+      AKTO_TRAFFIC_BATCH_TIME_SECS: "10"
+      DASHBOARD_MODE: local_deploy
+      USE_HOSTNAME: "true"
+    depends_on: [mongo]
+    networks: [closed]
+  client:
+    image: python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
+    profiles: [client]
+    volumes: ["./load.py:/load.py:ro", "../../.lab/traffic.har:/traffic.har:ro"]
+    networks: [closed]
+networks:
+  closed: { internal: true }

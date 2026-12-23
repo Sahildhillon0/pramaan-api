@@ -492,6 +492,6 @@ erDiagram
 | Added latency | Percentiles with guard minus Envoy alone, under the same load |
 
 - Split data by **user and scenario**, not randomly by request, so the same attack does not appear in both tuning and testing.
-- Keep some attack variants unseen until S6.
+- Keep some attack variants unseen until S6. Commit the detector before scoring them, publish the first score, and never score a set as unseen twice.
 - Every attack needs a **benign twin**, such as a support agent opening many accounts or a user opening a shared link.
 - A privacy test plants known fake tokens, PANs and Aadhaar-like numbers, then searches databases, logs, streams and snapshots. Any match fails the build.

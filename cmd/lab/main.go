@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -38,6 +39,9 @@ func main() {
 	model := flag.String("model", "", "ownership model; when set, decisions are written too")
 	control := flag.String("control", "", "policy file; when set, decisions are enforced")
 	choices := flag.Uint64("choices", 0, "another random seed for what people do, same people and records")
+	guards := flag.Int("guards", 1, "how many guards share the traffic")
+	sticky := flag.Bool("sticky", true, "with several guards, one user always reaches the same guard")
+	raw := flag.Bool("har", false, "also save the raw synthetic traffic as traffic.har in the private folder")
 	people := flag.Uint64("people", 0, "which synthetic people to use, 0 means the usual ones for this set")
 	rewrites := flag.String("rewrites", "", "JSON list of public paths that the gateway renames")
 	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
@@ -58,12 +62,12 @@ func main() {
 		}
 		return
 	}
-	if err := run(*set, *out, *private, *vocab, *rewrites, *model, *control, *people, *choices, *leak); err != nil {
+	if err := run(*set, *out, *private, *vocab, *rewrites, *model, *control, *people, *choices, *leak, *raw, *guards, *sticky); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private, vocab, rewrites, model, control string, seed, choices uint64, leak bool) error {
+func run(set, out, private, vocab, rewrites, model, control string, seed, choices uint64, leak, raw bool, guards int, sticky bool) error {
 	if seed == 0 {
 		seed = map[string]uint64{"reserved": 2, "blind": 3}[set]
 	}
@@ -118,6 +122,10 @@ func run(set, out, private, vocab, rewrites, model, control string, seed, choice
 	if set == "estate" {
 		pages = estate.Handler(bank.Mux)
 	}
+	var saved har
+	if raw {
+		pages = saved.wrap(pages)
+	}
 	app := httptest.NewServer(pages)
 	defer app.Close()
 	target, err := url.Parse(app.URL)
@@ -137,23 +145,29 @@ func run(set, out, private, vocab, rewrites, model, control string, seed, choice
 		if err != nil {
 			return err
 		}
-		engine := guard.New(m)
-		enforcer := guard.NewEnforcer(engine)
+		var engines []*guard.Engine
+		var enforcers []*guard.Enforcer
+		for range max(1, guards) {
+			engines = append(engines, guard.New(m))
+			enforcers = append(enforcers, guard.NewEnforcer(engines[len(engines)-1]))
+		}
 		if control != "" {
 			var c guard.Control
 			data, err := os.ReadFile(control)
 			if err == nil {
 				err = json.Unmarshal(data, &c)
 			}
-			if err == nil {
-				err = enforcer.Set(c)
+			for _, f := range enforcers {
+				if err == nil {
+					err = f.Set(c)
+				}
 			}
 			if err != nil {
 				return err
 			}
 		}
 		for r, name := range map[*capture.Recorder]string{recorder: "decisions.jsonl", outside: "outbound.jsonl"} {
-			done, err := attach(engine, enforcer, r, filepath.Join(out, "output", name))
+			done, err := attach(engines, enforcers, sticky, r, filepath.Join(out, "output", name))
 			if err != nil {
 				return err
 			}
@@ -175,6 +189,11 @@ func run(set, out, private, vocab, rewrites, model, control string, seed, choice
 	}
 	if err := errors.Join(recorder.Err(), outside.Err()); err != nil {
 		return err
+	}
+	if raw {
+		if err := saved.save(filepath.Join(private, "traffic.har")); err != nil {
+			return err
+		}
 	}
 	if err := buffer.Flush(); err != nil {
 		return err
@@ -213,7 +232,7 @@ func replay(set, out, gateway string) error {
 	return writeLabels(filepath.Join(out, "labels", "labels.jsonl"), labels)
 }
 
-func attach(engine *guard.Engine, enforcer *guard.Enforcer, recorder *capture.Recorder, path string) (func(), error) {
+func attach(engines []*guard.Engine, enforcers []*guard.Enforcer, sticky bool, recorder *capture.Recorder, path string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -222,7 +241,15 @@ func attach(engine *guard.Engine, enforcer *guard.Enforcer, recorder *capture.Re
 		return nil, err
 	}
 	encoder := json.NewEncoder(file)
+	turn := 0
 	recorder.Judge = func(e *capture.Event) (*capture.Refusal, func()) {
+		n := turn % len(engines)
+		if turn++; sticky {
+			h := fnv.New32a()
+			_, _ = h.Write([]byte(cmp.Or(e.Identity.ID, e.Source)))
+			n = int(h.Sum32() % uint32(len(engines)))
+		}
+		engine, enforcer := engines[n], enforcers[n]
 		d, refusal := enforcer.Apply(e, engine.Decide(e))
 		return refusal, func() {
 			if err := encoder.Encode(engine.Finish(e, d)); err != nil {

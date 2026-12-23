@@ -1,0 +1,513 @@
+{
+  "after_commit": "3537e20",
+  "crash": {
+    "rate": 1000,
+    "runs": [
+      {
+        "answered_after": 1437,
+        "answered_before": 2563,
+        "lost": 12
+      },
+      {
+        "answered_after": 1221,
+        "answered_before": 2779,
+        "lost": 11
+      },
+      {
+        "answered_after": 1184,
+        "answered_before": 2816,
+        "lost": 8
+      }
+    ]
+  },
+  "date": "2026-12-24",
+  "guards": {
+    "one guard": {
+      "attacks": 17,
+      "detected": 17,
+      "normal_refused": 0,
+      "records_read": 27
+    },
+    "two guards, random": {
+      "attacks": 17,
+      "detected": 17,
+      "normal_refused": 20,
+      "records_read": 44
+    },
+    "two guards, same user to the same guard": {
+      "attacks": 17,
+      "detected": 17,
+      "normal_refused": 0,
+      "records_read": 27
+    }
+  },
+  "latency": [
+    {
+      "cpus": 16,
+      "envoy_alone": {
+        "failed": 0,
+        "p50_ms": 0.476,
+        "p95_ms": 0.662,
+        "p99_ms": 0.908,
+        "requests": 1200
+      },
+      "rate": 300,
+      "warmup_each": 300,
+      "with_guard": {
+        "failed": 0,
+        "p50_ms": 0.959,
+        "p95_ms": 1.206,
+        "p99_ms": 1.524,
+        "requests": 1200
+      }
+    },
+    {
+      "cpus": 16,
+      "envoy_alone": {
+        "failed": 0,
+        "p50_ms": 0.34,
+        "p95_ms": 0.428,
+        "p99_ms": 0.585,
+        "requests": 4000
+      },
+      "rate": 1000,
+      "warmup_each": 1000,
+      "with_guard": {
+        "failed": 0,
+        "p50_ms": 0.925,
+        "p95_ms": 1.329,
+        "p99_ms": 1.74,
+        "requests": 4000
+      }
+    },
+    {
+      "cpus": 16,
+      "envoy_alone": {
+        "failed": 0,
+        "p50_ms": 0.317,
+        "p95_ms": 0.395,
+        "p99_ms": 0.531,
+        "requests": 12000
+      },
+      "rate": 3000,
+      "warmup_each": 3000,
+      "with_guard": {
+        "failed": 0,
+        "p50_ms": 0.934,
+        "p95_ms": 1.567,
+        "p99_ms": 1.922,
+        "requests": 12000
+      }
+    }
+  ],
+  "machine": "Windows, 16 processors, Envoy and guard in Docker on one laptop",
+  "scores": {
+    "blind": {
+      "attacks": 11,
+      "by_attack": {
+        "account_pan_harvest": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 40
+          },
+          "seconds_to_alert": 0.0
+        },
+        "contact_pii_pull": {
+          "detected": true,
+          "records_read": {
+            "enforce": 8,
+            "strict": 8,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        },
+        "custom_id_walk": {
+          "detected": true,
+          "records_read": {
+            "enforce": 16,
+            "strict": 16,
+            "watch": 16
+          },
+          "seconds_to_alert": 396.2
+        },
+        "order_chain_abuse": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 14.3
+        },
+        "otp_bombing_single": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 309.9
+        },
+        "otp_code_sweep": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 70.9
+        },
+        "partner_key_abuse": {
+          "detected": false,
+          "records_read": {
+            "enforce": 10,
+            "strict": 10,
+            "watch": 10
+          },
+          "seconds_to_alert": null
+        },
+        "password_spray": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 50.8
+        },
+        "search_to_accounts": {
+          "detected": true,
+          "records_read": {
+            "enforce": 9,
+            "strict": 6,
+            "watch": 10
+          },
+          "seconds_to_alert": 0.0
+        },
+        "staff_api_harvest": {
+          "detected": true,
+          "records_read": {
+            "enforce": 4,
+            "strict": 4,
+            "watch": 11
+          },
+          "seconds_to_alert": 0.0
+        },
+        "support_api_probe": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 0.0
+        }
+      },
+      "decisions": 1.0,
+      "detected": 10,
+      "incidents": 4,
+      "leaks": 0,
+      "model": "m-da29631553",
+      "normal_alerted": 4,
+      "normal_disrupted": 0,
+      "normal_refused": {
+        "enforce": 0,
+        "strict": 0,
+        "watch": 0
+      },
+      "normal_requests": 1049,
+      "records_read": {
+        "enforce": 49,
+        "strict": 44,
+        "watch": 99
+      }
+    },
+    "dev": {
+      "attacks": 17,
+      "by_attack": {
+        "bfla_admin": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 2,
+            "watch": 3
+          },
+          "seconds_to_alert": 0.0
+        },
+        "bola_after_poisoning": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 6
+          },
+          "seconds_to_alert": 0.0
+        },
+        "bola_fast": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 30
+          },
+          "seconds_to_alert": 0.0
+        },
+        "bola_harvested": {
+          "detected": true,
+          "records_read": {
+            "enforce": 4,
+            "strict": 4,
+            "watch": 10
+          },
+          "seconds_to_alert": 58.9
+        },
+        "bola_sequential": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 12
+          },
+          "seconds_to_alert": 0.0
+        },
+        "bola_statements": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 2,
+            "watch": 8
+          },
+          "seconds_to_alert": 0.0
+        },
+        "chained_takeover": {
+          "detected": true,
+          "records_read": {
+            "enforce": 7,
+            "strict": 4,
+            "watch": 14
+          },
+          "seconds_to_alert": 0.0
+        },
+        "coupon_stacking": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 0.0
+        },
+        "credential_stuffing": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 19.5
+        },
+        "data_harvest_search": {
+          "detected": true,
+          "records_read": {
+            "enforce": 3,
+            "strict": 3,
+            "watch": 7
+          },
+          "seconds_to_alert": 0.0
+        },
+        "export_hammering": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 73.0
+        },
+        "hidden_parameter": {
+          "detected": true,
+          "records_read": {
+            "enforce": 3,
+            "strict": 3,
+            "watch": 3
+          },
+          "seconds_to_alert": 0.0
+        },
+        "otp_flood": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 32.0
+        },
+        "otp_guessing": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 22.8
+        },
+        "payment_skipped": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 0.0
+        },
+        "poisoned_provider": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": null
+        },
+        "stuffing_then_theft": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 6
+          },
+          "seconds_to_alert": 26.8
+        }
+      },
+      "decisions": 1.0,
+      "detected": 17,
+      "incidents": 3,
+      "leaks": 0,
+      "model": "m-3791c5f760",
+      "normal_alerted": 26,
+      "normal_disrupted": 0,
+      "normal_refused": {
+        "enforce": 0,
+        "strict": 0,
+        "watch": 0
+      },
+      "normal_requests": 1215,
+      "records_read": {
+        "enforce": 27,
+        "strict": 18,
+        "watch": 99
+      }
+    },
+    "limits": {
+      "attacks": 4,
+      "by_attack": {
+        "faked_release": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 0.0
+        },
+        "slow_account_reader": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 72
+          },
+          "seconds_to_alert": 0.0
+        },
+        "slow_contact_reader": {
+          "detected": true,
+          "records_read": {
+            "enforce": 234,
+            "strict": 234,
+            "watch": 360
+          },
+          "seconds_to_alert": 122.7
+        },
+        "stuffing_from_office": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 57.0
+        }
+      },
+      "decisions": 1.0,
+      "detected": 4,
+      "incidents": 1,
+      "leaks": 0,
+      "model": "m-a219c66508",
+      "normal_alerted": 1,
+      "normal_disrupted": 8,
+      "normal_refused": {
+        "enforce": 2,
+        "strict": 2,
+        "watch": 0
+      },
+      "normal_requests": 1155,
+      "records_read": {
+        "enforce": 236,
+        "strict": 234,
+        "watch": 432
+      }
+    },
+    "reserved": {
+      "attacks": 3,
+      "by_attack": {
+        "bola_very_slow": {
+          "detected": true,
+          "records_read": {
+            "enforce": 2,
+            "strict": 0,
+            "watch": 10
+          },
+          "seconds_to_alert": 0.0
+        },
+        "otp_flood_rotating_addresses": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 282.2
+        },
+        "stuffing_rotating_addresses": {
+          "detected": true,
+          "records_read": {
+            "enforce": 0,
+            "strict": 0,
+            "watch": 0
+          },
+          "seconds_to_alert": 271.6
+        }
+      },
+      "decisions": 1.0,
+      "detected": 3,
+      "incidents": 0,
+      "leaks": 0,
+      "model": "m-575b6f4ac0",
+      "normal_alerted": 15,
+      "normal_disrupted": 0,
+      "normal_refused": {
+        "enforce": 0,
+        "strict": 0,
+        "watch": 0
+      },
+      "normal_requests": 988,
+      "records_read": {
+        "enforce": 2,
+        "strict": 0,
+        "watch": 10
+      }
+    }
+  }
+}

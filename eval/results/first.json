@@ -1,0 +1,230 @@
+{
+ "note": "Each set was scored once with a detector that was already committed. These numbers are never updated.",
+ "sets": [
+  {
+   "name": "reserved, wrong setup",
+   "detector_commit": "cc0c33a",
+   "date": "2026-12-23",
+   "conditions": "The model was trained on other people whose account numbers overlap, so owners were mixed up. Our mistake in the test, not a fair score.",
+   "model": "m-67fd420ef3",
+   "attacks": 3,
+   "detected": 1,
+   "normal_requests": 988,
+   "normal_disrupted": 21,
+   "normal_alerted": 28,
+   "records_read": {
+    "enforce": 2,
+    "strict": 0,
+    "watch": 10
+   },
+   "normal_refused": {
+    "enforce": 9,
+    "strict": 32,
+    "watch": 0
+   },
+   "by_attack": {
+    "bola_very_slow": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 2,
+      "strict": 0,
+      "watch": 10
+     }
+    },
+    "otp_flood_rotating_addresses": {
+     "detected": false,
+     "seconds_to_alert": null,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "stuffing_rotating_addresses": {
+     "detected": false,
+     "seconds_to_alert": null,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "reserved",
+   "detector_commit": "cc0c33a",
+   "date": "2026-12-23",
+   "conditions": "Written in S0 and kept aside. Trained on normal traffic of the same people.",
+   "model": "m-a431fba6c8",
+   "attacks": 3,
+   "detected": 1,
+   "normal_requests": 988,
+   "normal_disrupted": 0,
+   "normal_alerted": 0,
+   "records_read": {
+    "enforce": 2,
+    "strict": 0,
+    "watch": 10
+   },
+   "normal_refused": {
+    "enforce": 0,
+    "strict": 0,
+    "watch": 0
+   },
+   "by_attack": {
+    "bola_very_slow": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 2,
+      "strict": 0,
+      "watch": 10
+     }
+    },
+    "otp_flood_rotating_addresses": {
+     "detected": false,
+     "seconds_to_alert": null,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "stuffing_rotating_addresses": {
+     "detected": false,
+     "seconds_to_alert": null,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "unseen",
+   "detector_commit": "3537e20",
+   "date": "2026-12-23",
+   "conditions": "Written by a separate automated author who could read the lab app and the development scenarios, but not the detector. Scored once.",
+   "model": "m-da29631553",
+   "attacks": 11,
+   "detected": 10,
+   "normal_requests": 1049,
+   "normal_disrupted": 0,
+   "normal_alerted": 4,
+   "records_read": {
+    "enforce": 49,
+    "strict": 44,
+    "watch": 99
+   },
+   "normal_refused": {
+    "enforce": 0,
+    "strict": 0,
+    "watch": 0
+   },
+   "by_attack": {
+    "account_pan_harvest": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 2,
+      "strict": 0,
+      "watch": 40
+     }
+    },
+    "contact_pii_pull": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 8,
+      "strict": 8,
+      "watch": 12
+     }
+    },
+    "custom_id_walk": {
+     "detected": true,
+     "seconds_to_alert": 396.2,
+     "records_read": {
+      "enforce": 16,
+      "strict": 16,
+      "watch": 16
+     }
+    },
+    "order_chain_abuse": {
+     "detected": true,
+     "seconds_to_alert": 14.3,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "otp_bombing_single": {
+     "detected": true,
+     "seconds_to_alert": 309.9,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "otp_code_sweep": {
+     "detected": true,
+     "seconds_to_alert": 70.9,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "partner_key_abuse": {
+     "detected": false,
+     "seconds_to_alert": null,
+     "records_read": {
+      "enforce": 10,
+      "strict": 10,
+      "watch": 10
+     }
+    },
+    "password_spray": {
+     "detected": true,
+     "seconds_to_alert": 50.8,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    },
+    "search_to_accounts": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 9,
+      "strict": 6,
+      "watch": 10
+     }
+    },
+    "staff_api_harvest": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 4,
+      "strict": 4,
+      "watch": 11
+     }
+    },
+    "support_api_probe": {
+     "detected": true,
+     "seconds_to_alert": 0.0,
+     "records_read": {
+      "enforce": 0,
+      "strict": 0,
+      "watch": 0
+     }
+    }
+   }
+  }
+ ]
+}

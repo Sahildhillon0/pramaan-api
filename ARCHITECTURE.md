@@ -201,7 +201,7 @@ Observe mode is implemented **inside the guard**: it computes and logs the full 
 
 **Lab (S0-S5):** one machine using Docker Compose, containing the test application, Envoy, one guard, Redis, PostgreSQL, the Python services and the dashboard.
 
-**Production-like (S6, optional):** Kubernetes with several guards beside Envoy. Requests from one identity should reach the same guard where possible, with Redis sharing state between them. See [ISS-13](ISSUES.md#iss-13-state-across-several-guards).
+**Production-like (S6, optional):** Kubernetes with several guards beside Envoy. Requests from one identity **must** reach the same guard: with random routing, two guards let more records through and refused normal requests. Counters are not shared through Redis. This layout has not been deployed. See [ISS-13](ISSUES.md#iss-13-state-across-several-guards).
 
 ## 10. Performance targets
 
@@ -226,4 +226,4 @@ Latency is measured by running the same load through (a) Envoy alone, (b) Envoy 
 | S3 | Flow and contract learners, egress listener with mock third party |
 | S4 | Enforcement in the guard, control service, PostgreSQL, Redis, React dashboard with sign-in, model change without a restart |
 | S5 | Connectors for deployment files, serverless and Android apps; dependency graph; the guard applies gateway renames |
-| S6 | Load tests, Akto comparison, optional multi-guard deployment |
+| S6 | Load and crash tests, Akto in its own closed network, evaluation page. Several guards were tested in the lab proxy, not in Kubernetes |

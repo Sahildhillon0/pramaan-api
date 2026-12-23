@@ -87,6 +87,11 @@ class Incidents(unittest.TestCase):
         self.assertIn("6 accounts together", i["title"])
         self.assertEqual(self.chain([read(n, 30 * n) for n in range(3)]), [])
 
+    def test_steps_are_in_the_order_they_began(self):
+        read = lambda n, minute, route, action: decision(n, "object_access", minute, "bob", route=route, action=action, signals=("no_ownership",), object_type="x", object=f"o{n}")
+        [i] = self.chain([read(1, 0, "GET /contact/{}", "observe"), read(2, 1, "GET /accounts/{}", "alert"), read(3, 2, "GET /contact/{}", "alert")])
+        self.assertEqual([(s["route"], s["requests"]) for s in i["steps"]], [("GET /contact/{}", 1), ("GET /accounts/{}", 1)])
+
     def test_spread_attack_is_one_finding(self):
         found = findings.build([decision(n, "spread_attack", n, source=f"s{n}", action="alert") for n in range(9)])
         self.assertEqual([(f["kind"], f["requests"], f["source"]) for f in found], [("spread_attack", 9, "")])

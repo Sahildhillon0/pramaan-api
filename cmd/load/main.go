@@ -29,6 +29,7 @@ type result struct {
 type sample struct {
 	took time.Duration
 	ok   bool
+	at   time.Time
 }
 
 func main() {
@@ -38,6 +39,7 @@ func main() {
 	rate := flag.Int("rate", 300, "requests a second")
 	seconds := flag.Int("seconds", 3, "seconds per round")
 	rounds := flag.Int("rounds", 5, "rounds for each path, taken in turns")
+	answered := flag.Bool("answered", false, "send one round through the guard only and print when each answer arrived")
 	flag.Parse()
 	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
 	users := paisabank.Seed(traffic.UserCount, 1)[10:40]
@@ -64,11 +66,11 @@ func main() {
 		began := time.Now()
 		resp, err := client.Do(req)
 		if err != nil {
-			return sample{time.Since(began), false}
+			return sample{time.Since(began), false, time.Now()}
 		}
 		_, err = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
-		return sample{time.Since(began), err == nil && resp.StatusCode == 200}
+		return sample{time.Since(began), err == nil && resp.StatusCode == 200, time.Now()}
 	}
 	round := func(base string, n int) []sample {
 		out := make([]sample, n)
@@ -81,6 +83,16 @@ func main() {
 		}
 		wg.Wait()
 		return out
+	}
+	if *answered {
+		var at []int64
+		for _, s := range round(*guarded, *rate**seconds) {
+			if s.ok {
+				at = append(at, s.at.UnixMicro())
+			}
+		}
+		_ = json.NewEncoder(os.Stdout).Encode(at)
+		return
 	}
 	total := map[string][]sample{}
 	paths := []string{*plain, *guarded}

@@ -1,0 +1,27 @@
+{
+  "abuse_findings": 0,
+  "akto": {
+    "apis": 33,
+    "extra": [],
+    "missed": [],
+    "right": 33
+  },
+  "image": "sha256:87c64a4040b956ac92bcf176ebc829000c1ee986fcc5d013863581d77cfc2ccd",
+  "in_answer_sheet": 35,
+  "in_traffic": 33,
+  "not_compared": [
+    "Akto's active security tests, which send their own requests to an app",
+    "Akto's separate threat-detection service, which needs live traffic through Kafka",
+    "Data types Akto downloads when it is online",
+    "Shadow and zombie labels, because Akto was given traffic only"
+  ],
+  "ours": {
+    "apis": 33,
+    "extra": [],
+    "missed": [],
+    "right": 33
+  },
+  "requests": 1584,
+  "settings": "DASHBOARD_MODE=local_deploy, default settings, HAR import through its own API, no internet",
+  "version": "2.55.6_local"
+}

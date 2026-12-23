@@ -46,6 +46,8 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-36](#iss-36-a-crash-can-lose-the-last-moments-of-the-log) | A crash can lose the last moments of the log | Medium | S6 |
 | [ISS-37](#iss-37-some-deployment-files-cannot-be-read) | Some deployment files cannot be read | Medium | S6 |
 | [ISS-38](#iss-38-some-routes-exist-only-while-an-app-runs) | Some routes exist only while an app runs | Medium | S6 |
+| [ISS-39](#iss-39-records-with-no-known-owner-are-only-reported) | Records with no known owner are only reported | High | After S6 |
+| [ISS-40](#iss-40-a-stolen-partner-key-is-not-noticed) | A stolen partner key is not noticed | High | After S6 |
 
 ---
 
@@ -191,6 +193,7 @@ One hundred accounts reading one record each may look harmless individually.
 
 **Plan:** group by route, target pattern, timing, client fingerprint and network. Shared networks are weak evidence, because many real users can share an address.
 **Done when:** a coordinated scenario creates one incident and a shared-office twin does not.
+**Progress in S6:** sign-in and one-time code attacks spread over many addresses now raise one finding, and the office and mobile network twins are not disrupted. It is an alert only. Five or more accounts reading a few records each on one API become one incident, but only a unit test covers that.
 
 ## Enforcement and operation
 
@@ -208,6 +211,7 @@ Two guards may each see only half of an attack.
 
 **Plan:** send one identity to the same guard where possible and share counters and actions through Redis. The raw step check stays local and may miss some cases.
 **Done when:** a two-guard test detects the same scenarios as one guard, or differences are reported.
+**Closed on 24 December 2026:** with each user always sent to the same guard, two guards match one exactly. With random routing they detect the same attacks, but 44 records are read instead of 27 and 20 normal requests are refused. Counters are not shared, so routing by user is required.
 
 ### ISS-21: Some records are read before a block
 
@@ -296,6 +300,7 @@ When many users break the same order rule together, the guard assumes a new rele
 
 **Plan:** in S4, let an analyst reject a suspected release, and compare it with real deployment times where the organiser provides them.
 **Done when:** a coordinated attack scenario is not hidden by the release rule.
+**Progress in S6:** tested with six accounts skipping payment 48 times. Every request raised an alert and none was stopped.
 **Progress in S4:** an administrator can press "Not a release" on the finding. After that, users of this API are judged one by one again. Until someone does, the attack is still not limited.
 
 ### ISS-32: Rare behaviour is not learned
@@ -311,6 +316,7 @@ The detectors were written while looking at the same development scenarios they 
 
 **Plan:** score the reserved scenarios once, in S6, and ask a teammate to add attacks without telling the author.
 **Done when:** results on unseen attacks are published next to the development score.
+**Closed on 24 December 2026:** 10 of 11 unseen attacks and 1 of 3 reserved attacks on the first score, against 17 of 17 in development ([report](docs/EVALUATION.md)). The unseen set came from an automated author who knew the lab app. Attacks by a person outside the team would still be a stronger test.
 
 ### ISS-34: A limited attacker can still read slowly
 
@@ -318,6 +324,7 @@ Rate-limit lets one request a minute through, so an attacker who never reaches b
 
 **Plan:** use strict mode where ownership is reliable, and lower the limit for records without proof of ownership.
 **Done when:** a slow attack over several hours is tested, and the number of records read is reported.
+**Progress in S6:** measured, not solved. At one request a minute for six hours, 234 of 360 requests for contact details succeeded, covering all 26 records asked for. For accounts with a known owner, 2 of 72 succeeded.
 
 ### ISS-35: Blocking an address can affect others behind it
 
@@ -325,6 +332,7 @@ Before sign-in there is no user to block, so password stuffing is stopped by net
 
 **Plan:** use a challenge or a device signal before blocking a busy address, and show how many known users share it.
 **Done when:** a test has real users and an attacker behind one address, and the effect on the users is reported.
+**Progress in S6:** measured, not solved. 2 of 12 real sign-ins were refused during the attack. All 72 requests from people already signed in succeeded.
 
 ### ISS-36: A crash can lose the last moments of the log
 
@@ -332,6 +340,7 @@ The guard writes its log every 0.2 seconds so that requests never wait. If the p
 
 **Plan:** measure the loss under load, and decide whether a second copy outside the process is worth its cost.
 **Done when:** the loss after a crash under load is reported.
+**Closed on 24 December 2026:** at 1,000 requests a second, 7 to 21 decisions were lost in eleven tries, and traffic continued. A second copy outside the process is not worth its cost for the lab.
 
 ### ISS-37: Some deployment files cannot be read
 
@@ -346,6 +355,20 @@ Some libraries make routes when the app starts. In OWASP Juice Shop, 32 routes a
 
 **Plan:** ask the app framework for its route list in a local test run, or recognise the most common libraries.
 **Done when:** such routes are found, or the file that makes them is listed as a gap.
+
+### ISS-39: Records with no known owner are only reported
+
+Some IDs never appear in a normal user's own lists, so the guard cannot learn who owns them. In the unseen attacks, someone guessed 16 customer IDs. The guard raised an alert after 6.6 minutes, and all 16 records were read.
+
+**Plan:** list the APIs whose records have no learned owner, so that a person can name the owner field or mark the route as private.
+**Done when:** such routes are shown on the page, and a new unseen attack of this kind is stopped.
+
+### ISS-40: A stolen partner key is not noticed
+
+A partner is known only by its key. Someone who steals the key and calls the partner's API at a normal pace looks like the partner. This is the one unseen attack that was missed.
+
+**Plan:** learn the usual addresses and client program of each partner key, and raise an alert when a key is used from somewhere new.
+**Done when:** a stolen key raises an alert and a partner that changes its server does not get blocked.
 
 ## Adding an issue
 

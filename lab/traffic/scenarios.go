@@ -68,6 +68,10 @@ func Scripts(set string, users []*paisabank.User) ([]Script, error) {
 	case "estate":
 		b.dev()
 		b.estate()
+	case "limits":
+		b.limits()
+	case "blind":
+		b.blind()
 	case "reserved":
 		b.reserved()
 	default:

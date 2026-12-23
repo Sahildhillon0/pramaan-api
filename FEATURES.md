@@ -227,9 +227,16 @@ Then link findings into multi-step incidents.
 4. Prepare the report, demo script and a recorded backup.
 
 **Exit gate**
-- [ ] Recall, benign disruption and latency are reported with test conditions and known failures.
-- [ ] The full demo runs twice from a clean start.
-- [ ] Every PDF requirement below has a demo step or a stated gap.
+- [x] Recall, benign disruption and latency are reported with test conditions and known failures.
+- [x] The full demo runs twice from a clean start.
+- [x] Every PDF requirement below has a demo step or a stated gap.
+
+**Status on 24 December 2026: complete.** Run `python run_s6.py --akto` and `python run_demo.py --twice`. The report is in [docs/EVALUATION.md](docs/EVALUATION.md), and the demo steps and gaps are in [docs/DEMO.md](docs/DEMO.md).
+
+**Not done**
+- Akto's attack detection was not compared, only its API discovery.
+- Baselines for each user and role were not built. The unseen attacks did not show a need for them.
+- The two failures found by the unseen attacks are open ([ISS-39](ISSUES.md#iss-39-records-with-no-known-owner-are-only-reported), [ISS-40](ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)). Fixing them needs a new unseen set to score fairly.
 
 ## Problem statement traceability
 

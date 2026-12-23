@@ -1,0 +1,96 @@
+# Final evaluation
+
+Measured on 23 and 24 December 2026 with `python run_s6.py`; the Akto part used `--akto`. The same numbers are on the dashboard's Evaluation page. The saved files are in `eval/results/`.
+
+## Result in short
+
+- **Attacks the detector had never seen:** 10 of 11 detected on the first and only scoring, with no normal request disrupted out of 1,049.
+- **Stopping is weaker than detecting:** in those attacks, 49 of 99 private records were still read with enforcement on.
+- **Added delay:** about 0.6 ms at p50 and 0.6 to 1.4 ms at p99, up to 3,000 requests a second. An earlier run showed 2.8 ms at p99 for the lowest rate, so short tests on a laptop vary.
+- **Against Akto:** a tie on finding APIs from traffic, 33 of 33 each. Akto's attack detection was not tested.
+
+Everything here uses synthetic people in an app we wrote. It shows how the design behaves, not how accurate it would be in a real bank.
+
+## How it was tested
+
+1. The detector was committed first. Then each set was scored once, and that first score is kept in `eval/results/first.json`.
+2. Each set has its own synthetic people. The model learns from their normal traffic, never from the attacks being scored.
+3. "Detected" means at least one request of the attack raised an alert or more. "Disrupted" means a normal request would be challenged, slowed or blocked.
+
+| Set | Who wrote it | Used while building? |
+|---|---|---|
+| Development, 17 attacks | We did | Yes |
+| Reserved, 3 attacks | We did, in S0 | Not until S6 |
+| Unseen, 11 attacks and 11 harmless look-alikes | A separate automated author who could read the lab app and the development scenarios, but not the detector | No |
+| Known limits, 4 attacks | We did, in S6, to measure weak spots | No tuning followed |
+
+## First scores
+
+| Set | Detector | Attacks detected | Normal requests disrupted | Records read: watching / enforcing / strict |
+|---|---|---|---|---|
+| Reserved, wrong setup | `cc0c33a` | 1 of 3 | 21 of 988 | 10 / 2 / 0 |
+| Reserved | `cc0c33a` | 1 of 3 | 0 of 988 | 10 / 2 / 0 |
+| **Unseen** | `3537e20` | **10 of 11** | **0 of 1,049** | 99 / 49 / 44 |
+
+- The first reserved run was our mistake: the model had learned from other people whose account numbers overlap. It is shown because it happened.
+- The two reserved attacks that were missed each came from many network addresses, with one try per address. We then added detection for that. The reserved set now scores 3 of 3, but that is **no longer an unseen result**.
+- The unseen set was scored after that change. Nothing in the detector has been tuned since.
+
+## The unseen attacks one by one
+
+| Attack | Detected | Records read: watching / enforcing |
+|---|---|---|
+| Reading accounts through the old API, one every three minutes | yes | 40 / 2 |
+| Guessing customer IDs | yes, after 6.6 minutes | 16 / **16** |
+| Contact details with a hidden parameter | yes | 12 / 8 |
+| Customer search, then their accounts | yes | 10 / 9 |
+| Staff APIs used by a customer | yes | 11 / 4 |
+| **Stolen partner key** | **missed** | 10 / **10** |
+| Support API probing | yes | none readable |
+| One password tried on many accounts | yes | none readable |
+| Guessing one-time codes | yes | none readable |
+| Many codes sent to one phone | yes, after 5 minutes | none readable |
+| Coupons used again and again, payment skipped | yes | none readable |
+
+## Known failures
+
+1. **A stolen partner key is missed.** The thief behaves like the partner, and we do not compare where a key is used from ([ISS-40](../ISSUES.md#iss-40-a-stolen-partner-key-is-not-noticed)).
+2. **Records with no known owner are only reported.** If normal traffic never shows who owns an ID, the guard stops at an alert, so all 16 customer records were read ([ISS-39](../ISSUES.md#iss-39-records-with-no-known-owner-are-only-reported)).
+3. **A patient attacker keeps reading.** At one request a minute for six hours, 234 of 360 requests succeeded, reading all 26 records they asked for ([ISS-34](../ISSUES.md#iss-34-a-limited-attacker-can-still-read-slowly)).
+4. **People can share an address with an attacker.** 2 of 12 real sign-ins from an office were refused while someone tried stolen passwords from the same address. People already signed in were not affected ([ISS-35](../ISSUES.md#iss-35-blocking-an-address-can-affect-others-behind-it)).
+5. **Six accounts can imitate a release.** They were reported but not stopped until an administrator says it is not a release ([ISS-31](../ISSUES.md#iss-31-many-accounts-can-imitate-a-release)).
+6. **Attacks from many addresses are only reported**, because there is no single user or address to block.
+
+## Speed, failure and several guards
+
+The load tool, Envoy, guard and app shared one Windows laptop with 16 processors. Volume limits were off, because 30 test users at this speed look like heavy use.
+
+| Requests a second | Envoy alone p50 / p99 | With the guard p50 / p99 | Failed |
+|---|---|---|---|
+| 300 | 0.48 / 0.91 ms | 0.96 / 1.52 ms | 0 of 1,200 |
+| 1,000 | 0.34 / 0.59 ms | 0.93 / 1.74 ms | 0 of 4,000 |
+| 3,000 | 0.32 / 0.53 ms | 0.93 / 1.92 ms | 0 of 12,000 |
+
+- **Log under load:** every request had one logged decision.
+- **Guard killed at 1,000 requests a second:** traffic continued. Between 7 and 21 decisions were lost in eleven tries.
+- **Two guards:** the same result as one guard when each user always reaches the same guard. With random routing, attackers read 44 records instead of 27 and 20 normal requests were refused, so routing by user is **required**.
+- **Database stopped:** the final rerun found that the control service could take over 10 seconds to say its database was down. Requests to the app were not affected. Waiting callers now share one failure instead of each trying again.
+- **Privacy:** no planted name, number, password or token was found in any output of any set.
+
+## Compared with Akto
+
+Both systems were given the same 1,584 recorded requests.
+
+| From traffic alone | Akto 2.55.6 (local) | PramaanAPI |
+|---|---|---|
+| APIs found, of 33 in the traffic | 33 | 33 |
+| Wrong extra APIs | 0 | 0 |
+
+Finding APIs from traffic is a tie. This comparison does **not** show that PramaanAPI detects attacks better than Akto, because Akto's attack detection was not run:
+
+- Its active security tests send their own requests to an app, which is a different job from watching traffic.
+- Its threat-detection service is a separate part that needs live traffic through Kafka.
+- It ran without internet, so data types it normally downloads were missing.
+- It was given traffic only, so shadow and zombie labels were not compared.
+
+Settings: local mode with default settings, import through its own API, fixed image versions in `lab/akto/docker-compose.yml`, and a network with no internet access.

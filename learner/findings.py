@@ -129,9 +129,22 @@ def _steps(kind, rows, known):
     return list(steps.values())
 
 
+# the first requests of a slow start look harmless, but belong to the story
+def _began(found, decisions):
+    quiet = defaultdict(list)
+    for d in decisions:
+        if d["action"] == "observe" and d.get("identity") and any(s["name"] == "no_ownership" for s in d.get("signals", ())):
+            quiet[d["identity"], d["route"]].append(d["time"])
+    for f in found:
+        for s in f["steps"] if f["kind"] == "object_access" else ():
+            near = [t for t in quiet[f["identity"], s["route"]] if 0 <= _seconds({"time": s["time"]}) - _seconds({"time": t}) <= GAP]
+            s["time"] = min([s["time"], *near])
+
+
 def build(decisions, inventory=None, reviews=None):
-    known = routes(inventory)
+    known, decisions = routes(inventory), list(decisions)
     out = [describe(kind, rows, known) for kind, rows in group(decisions)]
+    _began(out, decisions)
     for f in out:
         f.update((reviews or {}).get(f["id"], {"status": "open", "comment": ""}))
     return sorted(out, key=lambda f: (f["status"] != "open", -f["priority"], f["id"]))

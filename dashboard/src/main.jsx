@@ -4,11 +4,12 @@ import '../../discovery/style.css'
 import './extra.css'
 import { call, signIn, signOut } from './api'
 import Enforcement from './Enforcement'
+import Evaluation from './Evaluation'
 import Findings from './Findings'
 import Graph from './Graph'
 import Inventory from './Inventory'
 
-const PAGES = { inventory: ['Inventory', Inventory], graph: ['Graph', Graph], findings: ['Findings', Findings], enforcement: ['Enforcement', Enforcement] }
+const PAGES = { inventory: ['Inventory', Inventory], graph: ['Graph', Graph], findings: ['Findings', Findings], enforcement: ['Enforcement', Enforcement], evaluation: ['Evaluation', Evaluation] }
 const ROLES = ['viewer', 'analyst', 'administrator']
 const page = () => (PAGES[location.hash.slice(2)] ? location.hash.slice(2) : 'inventory')
 

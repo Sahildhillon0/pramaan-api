@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 to S5 are complete.** PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: all stages, S0 to S6, are complete.** On 11 attacks it had never seen, the detector found 10 and disrupted none of 1,049 normal requests, but attackers still read about half the records ([final evaluation](docs/EVALUATION.md)). PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -68,6 +68,8 @@ If time runs short, S0, S1, S2 and S4 form the smallest convincing end-to-end pr
 | [DECISION.md](DECISION.md) | Choices made, alternatives and trade-offs |
 | [FEATURES.md](FEATURES.md) | Features, acceptance criteria, stages, PDF traceability |
 | [ISSUES.md](ISSUES.md) | Known problems, risks and open questions |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Final results, how they were measured, and what fails |
+| [docs/DEMO.md](docs/DEMO.md) | Demo script, and a demo step or gap for every requirement |
 
 Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN, then DECISION and ISSUES.
 
@@ -81,7 +83,7 @@ Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN
 | Storage | PostgreSQL (durable), Redis (fast state and event streams) |
 | Dashboard | React with Vite |
 | Route and APK extraction | Our own readers in Python; PyYAML for YAML files |
-| Traffic generation | k6 or Locust |
+| Traffic generation | Our own replay and load tools in Go |
 | Test applications | PaisaBank (our own, in `lab/`), then OWASP crAPI |
 | Baseline | Akto |
 
@@ -114,6 +116,12 @@ pramaan-api/
   lab/estate/     Small extra services, deployment files and an Android app for the lab
   lab/estates/    One configuration file for each application we scan
   lab/apps.py     Downloads the source of public test apps, at a fixed version
+
+  run_s6.py       Final evaluation (needs Docker and Node.js)
+  run_demo.py     The whole demo, with a check at every step
+  eval/results/   Saved scores; first.json is never updated
+  lab/akto/       Akto in a network without internet, for the comparison
+  docs/           Final evaluation, demo script and a recording
 ```
 
 ## Getting started
@@ -197,7 +205,7 @@ It needs Docker. The findings page now starts with attacks that have several ste
 Together that is **17 of 17** attack scenarios, against **2 of 17** for simple rules. Of 1,215 normal requests, none would be disrupted and 25 raised an alert: 24 from a simulated new release, shown as one finding, and 1 from a shared statement.
 
 **Read these scores with care**
-- The detectors were built while looking at these same scenarios, in an app we wrote. The reserved attacks have not been scored yet; that happens in S6 ([ISS-33](ISSUES.md#iss-33-attack-scores-come-from-scenarios-we-built-with)).
+- The detectors were built while looking at these same scenarios, in an app we wrote. Scores on attacks kept aside are in the [final evaluation](docs/EVALUATION.md).
 - With half the users missing from training, 14 of 17 are detected. Admin abuse, customer search abuse and coupon stacking are missed, because too little normal traffic was left to learn from ([ISS-32](ISSUES.md#iss-32-rare-behaviour-is-not-learned)).
 - Two settings were made by hand in `lab/estates/paisabank.json`: the coupon rule is approved, and the profile contact route is marked private.
 
@@ -270,6 +278,27 @@ We wrote this estate and its answers, so read the table as "what each source add
 - Only the source of these apps was read. They were not running, so this says nothing about labels or traffic.
 - Without source code, shadow APIs are still hard to name ([ISS-27](ISSUES.md#iss-27-rare-routes-are-hard-to-name-without-code)).
 - gRPC, GraphQL, Terraform and Helm templates are not read ([ISS-18](ISSUES.md#iss-18-other-api-protocols), [ISS-37](ISSUES.md#iss-37-some-deployment-files-cannot-be-read)).
+
+### Final evaluation and demo (S6)
+
+```text
+python run_s6.py           score every attack set, then test load and a crash
+python run_s6.py --akto    also compare with Akto; the first run downloads about 1.2 GB
+python run_demo.py         the whole demo from an empty database
+```
+
+| Attack set | Detected | Normal requests disrupted | Records read: watching / enforcing |
+|---|---|---|---|
+| Unseen, scored once | 10 of 11 | 0 of 1,049 | 99 / 49 |
+| Reserved, first score | 1 of 3 | 0 of 988 | 10 / 2 |
+| Reserved, after we fixed what it showed | 3 of 3 | 0 of 988 | 10 / 2 |
+| Development | 17 of 17 | 0 of 1,215 | 99 / 27 |
+
+- **Missed:** a stolen partner key. **Detected but not stopped:** guessed customer IDs, because normal traffic never shows who owns them.
+- **Speed:** no request failed at 3,000 a second, and the guard added about 0.6 ms at p50 and 1.4 ms at p99.
+- **Akto:** both find 33 of 33 APIs from the same traffic. Akto's attack detection was not tested, so this is not a claim to be better at it.
+
+Test conditions and all known failures are in [docs/EVALUATION.md](docs/EVALUATION.md).
 
 ### crAPI behind Envoy
 

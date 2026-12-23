@@ -7,6 +7,8 @@ from control.store import FIRST, ROLES, Refused
 
 KINDS = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml"}
 
+RESULTS = Path(__file__).resolve().parent.parent / "eval/results"
+
 
 class Control:
     def __init__(self, store, link, tokens, pages, models, live, hosts=()):
@@ -39,6 +41,8 @@ class Control:
             return {"actions": self.store.actions(), "overrides": self.store.overrides(), "refused": self.live.refused()}
         if path == "/policy":
             return {**self.store.policies(), "guards": self.link.guards(), "problem": self.link.problem, "models": sorted(p.stem for p in self.models.glob("m-*.json")), "routes": self.live.preview(), "rules": self.rules()}
+        if path == "/evaluation":
+            return {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(RESULTS.glob("*.json"))}
         if path == "/audit":
             self.need(who, "analyst")
             return {"audit": self.store.audit()}
