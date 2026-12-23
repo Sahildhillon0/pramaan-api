@@ -53,6 +53,13 @@ type Identity struct {
 	Kind     string `json:"kind"`
 	Role     string `json:"role,omitempty"`
 	Verified bool   `json:"verified"`
+	AuthTime int64  `json:"-"`
+}
+
+type Refusal struct {
+	Status int
+	Header map[string]string
+	Body   []byte
 }
 
 type Event struct {
@@ -77,12 +84,17 @@ type Event struct {
 	Direction      string   `json:"direction,omitempty"`
 	Redirect       string   `json:"redirect,omitempty"`
 	Content        string   `json:"content,omitempty"`
+	Refused        bool     `json:"refused,omitempty"`
+}
+
+func (e *Event) Refuse(r *Refusal) {
+	e.Status, e.ResponseBytes, e.Refused = r.Status, len(r.Body), true
 }
 
 type Recorder struct {
 	Pseudonyms *privacy.Pseudonymiser
 	Tokens     identity.Verifier
-	Judge      func(*Event) func()
+	Judge      func(*Event) (*Refusal, func())
 	Partners   map[string]string
 	Host       string
 	Out        io.Writer
@@ -245,7 +257,18 @@ func (rec *Recorder) Wrap(next http.Handler) http.Handler {
 			Host: rec.Host, Query: r.URL.Query(), Header: r.Header, Source: source, Body: head, Truncated: len(head) > maxInspect})
 		done := func() {}
 		if rec.Judge != nil {
-			done = rec.Judge(e)
+			var no *Refusal
+			if no, done = rec.Judge(e); no != nil {
+				for k, v := range no.Header {
+					w.Header().Set(k, v)
+				}
+				w.WriteHeader(no.Status)
+				_, _ = w.Write(no.Body)
+				e.Refuse(no)
+				done()
+				rec.Write(e)
+				return
+			}
 		}
 		t := &tee{ResponseWriter: w}
 		next.ServeHTTP(t, r)
@@ -277,7 +300,7 @@ func (rec *Recorder) identify(h http.Header) (Identity, string) {
 		if err != nil {
 			return Identity{Kind: "unverified"}, "bearer"
 		}
-		return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, c.Subject), Kind: "user", Role: c.Role, Verified: true}, "bearer"
+		return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, c.Subject), Kind: "user", Role: c.Role, Verified: true, AuthTime: c.AuthTime}, "bearer"
 	}
 	if key := h.Get("X-API-Key"); key != "" {
 		name, ok := rec.Partners[key]

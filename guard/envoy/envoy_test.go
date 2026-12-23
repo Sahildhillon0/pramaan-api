@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"pramaan/guard"
 	"pramaan/lab/capture"
@@ -99,5 +100,25 @@ func TestRequestIDsAreNotTrusted(t *testing.T) {
 		if got := s.In.Recorder.SafeID(id, false); (got == id) != kept {
 			t.Errorf("%q became %q", id, got)
 		}
+	}
+}
+
+func TestRefusalNeverReachesTheApp(t *testing.T) {
+	s, decisions := start(t, 10)
+	s.Enforce = guard.NewEnforcer(s.Engine)
+	source := s.In.Recorder.Pseudonyms.Pseudonym(privacy.DomainSource, "10.0.0.2")
+	if err := s.Enforce.Set(guard.Control{Overrides: []guard.Override{{ID: "o1", Effect: guard.Block, Scope: guard.Scope{Source: source}, Created: time.Now().Add(-time.Minute), Expires: time.Now().Add(time.Hour)}}}); err != nil {
+		t.Fatal(err)
+	}
+	x := &exchange{s: s, lane: s.In}
+	out := x.handle(&proc.ProcessingRequest{Request: &proc.ProcessingRequest_RequestHeaders{RequestHeaders: head(true, ":method", "GET", ":path", "/v2/products", "x-forwarded-for", "10.0.0.2")}})
+	no := out.GetImmediateResponse()
+	if no.GetStatus().GetCode() != 403 || len(no.GetHeaders().GetSetHeaders()) == 0 {
+		t.Fatalf("answer %v", out)
+	}
+	x.finish(nil, false)
+	s.In.Log.Close()
+	if strings.Count(decisions.String(), "\n") != 1 || !strings.Contains(decisions.String(), `"refused":true`) {
+		t.Errorf("log: %s", decisions.String())
 	}
 }

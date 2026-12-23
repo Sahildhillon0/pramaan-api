@@ -330,30 +330,54 @@ Every finding shows a plain-language reason, contributing signals and weights, p
 **Guard rails**
 
 - One event cannot exceed `alert`, except on routes explicitly set to strict mode.
-- Block needs at least two independent signal types besides missing ownership.
+- Block needs at least two signals.
 - Learning routes cannot exceed `alert`.
-- If the application does not support a challenge, use rate-limit instead.
-- Repeated abuse can double the expiry, up to 24 hours. A person must approve anything longer.
-- To step down, risk must stay below the level's threshold by 0.10 for 5 minutes, which prevents rapid switching.
+- If a challenge is not possible (no step-up path, a partner, or nobody signed in), rate-limit is used instead.
+- Each repeat within 24 hours doubles the duration. No automatic action lasts longer than 24 hours.
+- A level is never lowered while its action is active. It ends at expiry, or when a person cancels it.
+- A refused request teaches the guard nothing: no ownership, no counts.
+
+**What the client sees**
+
+| Level | Reply |
+|---|---|
+| Challenge | `401` with `WWW-Authenticate: Bearer error="insufficient_user_authentication"` and the step-up path. A token issued after the user confirms again is accepted |
+| Rate-limit | One request a minute passes, the rest get `429` with `Retry-After` |
+| Block | `403` with `Retry-After` |
+
+Every refusal has a reference number for support. None says what was detected.
 
 ### 6.2 Scope
 
-Choose the first scope that stops the behaviour: identity + route + object type, identity + route, identity + API family, then source + route for pre-login attacks. A whole-route action always needs human approval.
+The guard picks the smallest scope that stops the behaviour.
+
+| Behaviour | Scope |
+|---|---|
+| Reading others' records | This user, this route, **only records without proof of ownership**. Their own records still work |
+| Other abuse by a signed-in user | This user, this route |
+| Password stuffing, or abuse without sign-in | This network address, old and new versions of this route |
+| Password or code guessing | This address and this target account. If the attempts come from many addresses, the target account is only slowed, never blocked, so the real owner is not locked out |
+
+A whole-route restriction can only be made by an administrator.
+
+**Turning it on.** Each API is in one of three modes: *watch* (default), *enforce*, or *strict*. The console first shows how many requests and people an API would have affected.
 
 ### 6.3 Action record
 
 ```json
 {
-  "action_id": "act_01",
+  "id": "act_4be1...",
   "level": "block",
-  "scope": {"identity": "u:7f3a...", "route": "GET /v1/accounts/{id}"},
-  "reason": "BOLA",
-  "finding_id": "fnd_01",
+  "scope": {"identity": "k1.7f3a...", "route": "GET /v1/accounts/{}", "unowned": true},
+  "reason": "object_access",
+  "request_id": "req-000123",
   "risk": 0.86,
   "policy_version": 12,
   "created_at": "timestamp",
   "expires_at": "timestamp",
-  "created_by": "system"
+  "repeat": 0,
+  "created_by": "system",
+  "guard": "guard-1"
 }
 ```
 
@@ -363,13 +387,15 @@ An action without an expiry is invalid. Expiry is checked when the action is use
 
 Priority: kill switch, human override, active action, automatic decision.
 
-- **Override:** allow or restrict a scope, with a reason and an expiry.
-- **Rollback:** one step makes the previous policy version active and removes automatic actions created by the bad version. Human overrides stay.
-- **Kill switch:** every route returns to observe mode.
+- **Cancel:** ends an action and exempts that scope until the action would have expired. Otherwise the next request would simply create it again.
+- **Override:** allow or restrict a scope, with a reason and an expiry. A whole route, or more than 24 hours, needs an administrator.
+- **Rollback:** one step makes the previous policy version active and removes automatic actions created by the bad version. Human overrides stay. The model version is part of the policy, so it rolls back too.
+- **Kill switch:** every route returns to observe mode. A file next to the guard does the same when Redis and PostgreSQL are both unavailable.
+- **Learned rules:** the policy lists which rules are approved, and which routes are never treated as a release.
 
 ### 6.5 Decision log
 
-Every request produces one record, including allowed requests: decision ID, time, pseudonymised identity, API ID, risk, signals, computed action, applied action, versions and guard latency. "Computed" and "applied" differ in observe mode, which lets us see what would have happened before turning enforcement on.
+Every request produces one record, including allowed and refused requests: request ID, time, pseudonymised identity, route, risk, signals, computed action, applied action, action ID and why it applied, versions and guard latency. "Computed" and "applied" differ in observe mode, which lets us see what would have happened before turning enforcement on.
 
 ## 7. Data model
 
@@ -404,7 +430,11 @@ erDiagram
 | `GET /decisions` | Search the decision log | Analyst | S2 |
 | `GET /actions` | Current and past actions | Viewer | S4 |
 | `POST /actions/{id}/cancel` | Cancel an action | Analyst | S4 |
-| `POST /overrides` | Add a temporary exception | Analyst | S4 |
+| `POST /overrides` | Add a temporary exception or restriction | Analyst; administrator for a whole route or over 24 hours | S4 |
+| `POST /overrides/{id}/end` | End an override early | Analyst | S4 |
+| `GET /policy` | Policy versions, guards, preview and learned rules | Viewer | S4 |
+| `POST /policy` | Create a new policy version | Administrator | S4 |
+| `GET /audit` | Who changed what, when and why | Analyst | S4 |
 | `POST /policy/rollback` | Return to the previous version | Administrator | S4 |
 | `POST /policy/kill-switch` | Return everything to observe | Administrator | S4 |
 | `GET /graph` | Dependency graph | Viewer | S5 |
@@ -415,7 +445,7 @@ erDiagram
 |---|---|---|
 | Inventory | Labels, owner, authentication, exposure, sensitivity, source evidence | S1 |
 | Findings | Priority list, reason, timeline, OWASP category | S2 |
-| Enforcement | Active actions, time left, cancel, override, rollback | S4 |
+| Enforcement | Mode of each API, active actions, time left, cancel, override, rollback, kill switch, learned rules, audit | S4 |
 | Graph | Services, APIs, data links, shadow and zombie highlights | S5 |
 | Evaluation | Recall, precision, false positives, latency, run details | S6 |
 

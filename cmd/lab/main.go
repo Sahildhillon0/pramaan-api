@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -34,6 +35,8 @@ func main() {
 	leak := flag.Bool("break-privacy", false, "write raw paths on purpose, to check that the leak test fails")
 	vocab := flag.String("vocab", "", "JSON list of path words known from code and specs")
 	model := flag.String("model", "", "ownership model; when set, decisions are written too")
+	control := flag.String("control", "", "policy file; when set, decisions are enforced")
+	choices := flag.Uint64("choices", 0, "another random seed for what people do, same people and records")
 	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
 	through := flag.String("through", "", "send the traffic to this gateway instead of the built-in one")
 	egress := flag.String("egress", "", "gateway for calls to the KYC provider, used with -serve")
@@ -52,12 +55,12 @@ func main() {
 		}
 		return
 	}
-	if err := run(*set, *out, *private, *vocab, *model, *leak); err != nil {
+	if err := run(*set, *out, *private, *vocab, *model, *control, *choices, *leak); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private, vocab, model string, leak bool) error {
+func run(set, out, private, vocab, model, control string, choices uint64, leak bool) error {
 	seed := uint64(1)
 	if set == "reserved" {
 		seed = 2
@@ -124,8 +127,22 @@ func run(set, out, private, vocab, model string, leak bool) error {
 			return err
 		}
 		engine := guard.New(m)
+		enforcer := guard.NewEnforcer(engine)
+		if control != "" {
+			var c guard.Control
+			data, err := os.ReadFile(control)
+			if err == nil {
+				err = json.Unmarshal(data, &c)
+			}
+			if err == nil {
+				err = enforcer.Set(c)
+			}
+			if err != nil {
+				return err
+			}
+		}
 		for r, name := range map[*capture.Recorder]string{recorder: "decisions.jsonl", outside: "outbound.jsonl"} {
-			done, err := attach(engine, r, filepath.Join(out, "output", name))
+			done, err := attach(engine, enforcer, r, filepath.Join(out, "output", name))
 			if err != nil {
 				return err
 			}
@@ -141,7 +158,7 @@ func run(set, out, private, vocab, model string, leak bool) error {
 
 	began := time.Now()
 	labels, err := traffic.Run(&http.Client{Timeout: 10 * time.Second}, gateway.URL,
-		start, seed, scripts)
+		start, cmp.Or(choices, seed), scripts)
 	if err != nil {
 		return err
 	}
@@ -185,7 +202,7 @@ func replay(set, out, gateway string) error {
 	return writeLabels(filepath.Join(out, "labels", "labels.jsonl"), labels)
 }
 
-func attach(engine *guard.Engine, recorder *capture.Recorder, path string) (func(), error) {
+func attach(engine *guard.Engine, enforcer *guard.Enforcer, recorder *capture.Recorder, path string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -194,9 +211,9 @@ func attach(engine *guard.Engine, recorder *capture.Recorder, path string) (func
 		return nil, err
 	}
 	encoder := json.NewEncoder(file)
-	recorder.Judge = func(e *capture.Event) func() {
-		d := engine.Decide(e)
-		return func() {
+	recorder.Judge = func(e *capture.Event) (*capture.Refusal, func()) {
+		d, refusal := enforcer.Apply(e, engine.Decide(e))
+		return refusal, func() {
 			if err := encoder.Encode(engine.Finish(e, d)); err != nil {
 				log.Fatal("lab: ", err)
 			}

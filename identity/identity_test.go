@@ -38,7 +38,7 @@ func TestKeySet(t *testing.T) {
 		t.Fatal(err)
 	}
 	later, before := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
-	if c, err := set.Verify(issue(t, key, "RS256", "a", later)); err != nil || c != (Claims{"u1", "user"}) {
+	if c, err := set.Verify(issue(t, key, "RS256", "a", later)); err != nil || c != (Claims{Subject: "u1", Role: "user"}) {
 		t.Fatalf("valid token refused: %v", err)
 	}
 	if _, err := set.Verify(issue(t, key, "RS256", "", later)); err != nil {

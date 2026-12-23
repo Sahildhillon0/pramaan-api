@@ -17,6 +17,11 @@
       "label": "documented"
     },
     {
+      "method": "POST",
+      "path": "/v2/auth/step-up",
+      "label": "documented"
+    },
+    {
       "method": "GET",
       "path": "/v2/me/accounts",
       "label": "documented"

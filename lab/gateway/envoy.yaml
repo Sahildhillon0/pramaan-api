@@ -18,6 +18,12 @@ static_resources:
                     - name: paisabank
                       domains: ["*"]
                       routes:
+                        - match: { prefix: /v2/admin/ }
+                          route: { cluster: paisabank, timeout: 15s }
+                          typed_per_filter_config:
+                            envoy.filters.http.ext_proc:
+                              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_proc.v3.ExtProcPerRoute
+                              overrides: { failure_mode_allow: false }
                         - match: { prefix: / }
                           route: { cluster: paisabank, timeout: 15s }
                 http_filters:

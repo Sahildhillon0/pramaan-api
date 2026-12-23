@@ -26,6 +26,7 @@ A record of important choices, why they were made and what they cost.
 | [D-18](#d-18-hide-unknown-path-words) | Hide unknown path words | Proposed | S2 |
 | [D-19](#d-19-one-guard-in-memory-until-s4) | One guard, in memory, until S4 | Proposed | S4 |
 | [D-20](#d-20-learn-the-rules-then-let-a-person-approve-them) | Learn the rules, then let a person approve them | Proposed | S4 |
+| [D-21](#d-21-one-control-document-and-memory-rebuilt-from-the-log) | One control document, and memory rebuilt from the log | Proposed | S6 |
 
 ---
 
@@ -182,6 +183,8 @@ A record of important choices, why they were made and what they cost.
 
 **Consequences.** S1 runs without Docker or extra packages. Storage sits behind one small class, so only that class should need to change. The page works only on the local machine and has no user accounts yet.
 
+**Update, S4.** The same storage class now works on SQLite and PostgreSQL. The plain page stays for `python -m discovery serve`, which needs no Docker. The React dashboard has sign-in and roles and runs with the control service.
+
 ## D-18: Hide unknown path words
 
 **Context.** `/people/ravi` and `/people/search` look the same to a machine. Storing every word would sometimes store a name.
@@ -198,12 +201,24 @@ A record of important choices, why they were made and what they cost.
 
 **Consequences.** S2 is simpler and quicker to test. Restarting the guard forgets the last 24 hours of activity, and a new model needs a restart. Neither is acceptable once the guard enforces, so both are part of S4.
 
+**Update, S4.** Both are solved, see [D-21](#d-21-one-control-document-and-memory-rebuilt-from-the-log).
+
 ## D-20: Learn the rules, then let a person approve them
 
 **Context.** Coupon, checkout and OTP abuse depend on how each business works. Rules written by hand for PaisaBank would score well there and be useless on another estate.
 
-**Decision.** The guard contains no route names. The learner finds order rules, one-time steps, staff-only APIs and usual response shapes from traffic. A learned order rule stops at `alert` until a person approves it in the estate file.
+**Decision.** The guard contains no route names. The learner finds order rules, one-time steps, staff-only APIs and usual response shapes from traffic. A learned order rule stops at `alert` until a person approves it. Since S4 this is done in the console and is part of the policy version; the estate file only sets the first policy.
 
 **Alternatives.** Hand-written rules per app are quicker and more exact but do not transfer. A machine-learned sequence model might catch more, but it is harder to explain and needs more data than we have.
 
 **Consequences.** The same detectors can run on another application. A rule exists only if enough normal traffic showed it, so rarely used features and staff APIs may get none ([ISS-32](ISSUES.md#iss-32-rare-behaviour-is-not-learned)). Skipping payment stays at `alert` until its rule is approved.
+
+## D-21: One control document, and memory rebuilt from the log
+
+**Context.** Guards need the policy, overrides and kill switch within a second, and must not forget an attack when they restart.
+
+**Decision.** The control service publishes everything a guard must obey as one numbered JSON document, saved in PostgreSQL first. Guards read it every 200 ms. After a restart, a guard replays the last 24 hours of its own pseudonymised log instead of loading counters from Redis.
+
+**Alternatives.** Separate Redis keys per override would be smaller, but a guard could see half of a change. Writing every counter to Redis would survive the loss of the guard's disk, but it adds a network call to each request.
+
+**Consequences.** A change is seen whole or not at all, and rollback only means publishing an older version. The request path never waits for Redis. A guard that loses its log starts with the model only. Counters are not shared between guards, which stays open in [ISS-13](ISSUES.md#iss-13-state-across-several-guards).

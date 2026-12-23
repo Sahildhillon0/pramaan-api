@@ -1,0 +1,12 @@
+.right{margin-left:auto}
+.narrow{max-width:520px;padding-top:15vh}
+.problem{color:var(--zombie);min-height:1.5em}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.tiles .card{margin:0}.tiles b{display:block;font-size:17px}.tiles button{margin-top:8px}
+.off{border-color:var(--zombie)}.off b{color:var(--zombie)}
+.main{border-color:var(--accent);color:var(--accent)}.danger{border-color:var(--zombie);color:var(--zombie)}
+button:disabled{opacity:.5;cursor:default}
+select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;max-width:320px}
+label{display:grid;gap:4px;font-size:13px;color:var(--dim)}label input,label select,label textarea{font-size:15px;color:var(--ink)}
+.allow{color:var(--documented)}
+.scroll{margin:8px 0}

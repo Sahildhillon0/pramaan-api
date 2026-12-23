@@ -127,7 +127,7 @@ def prepare(go, folder, *more):
 
     BIN.mkdir(parents=True, exist_ok=True)
     together(lambda: call(go, "vet", "./..."), lambda: call(go, "test", "./..."), cross, lambda: call(go, "build", "-o", lab, "./cmd/lab"),
-             *[lambda s=s: call(sys.executable, "-m", "unittest", "discover", "-s", f"{s}/tests", "-t", ".") for s in ("eval", "discovery", "learner")], *more)
+             *[lambda s=s: call(sys.executable, "-m", "unittest", "discover", "-s", f"{s}/tests", "-t", ".") for s in ("eval", "discovery", "learner", "control")], *more)
     return lab
 
 

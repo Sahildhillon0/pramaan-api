@@ -3,8 +3,10 @@ package envoy
 import (
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,8 +14,10 @@ import (
 	"pramaan/guard"
 	"pramaan/lab/capture"
 
+	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	mode "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
 	proc "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
+	kind "github.com/envoyproxy/go-control-plane/envoy/type/v3"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
@@ -30,6 +34,7 @@ type Server struct {
 	proc.UnimplementedExternalProcessorServer
 	In, Out Lane
 	Engine  *guard.Engine
+	Enforce *guard.Enforcer
 	LabTime bool
 	Hops    int
 }
@@ -44,6 +49,7 @@ type exchange struct {
 	status   int
 	header   http.Header
 	done     bool
+	refusal  *capture.Refusal
 }
 
 func (s *Server) Process(stream proc.ExternalProcessor_ProcessServer) error {
@@ -71,7 +77,6 @@ func modes(request, response mode.ProcessingMode_BodySendMode) *mode.ProcessingM
 		RequestBodyMode: request, ResponseBodyMode: response}
 }
 
-// observe mode: every answer is "continue"
 func (x *exchange) handle(in *proc.ProcessingRequest) *proc.ProcessingResponse {
 	const none, partial = mode.ProcessingMode_NONE, mode.ProcessingMode_BUFFERED_PARTIAL
 	switch m := in.Request.(type) {
@@ -82,11 +87,17 @@ func (x *exchange) handle(in *proc.ProcessingRequest) *proc.ProcessingResponse {
 			out.ModeOverride = modes(partial, none)
 		} else {
 			x.decide()
+			if x.refusal != nil {
+				return x.refuse()
+			}
 		}
 		return out
 	case *proc.ProcessingRequest_RequestBody:
 		x.request.Body, x.request.Truncated = m.RequestBody.Body, !m.RequestBody.EndOfStream
 		x.decide()
+		if x.refusal != nil {
+			return x.refuse()
+		}
 		return &proc.ProcessingResponse{Response: &proc.ProcessingResponse_RequestBody{RequestBody: &proc.BodyResponse{}}}
 	case *proc.ProcessingRequest_ResponseHeaders:
 		out := &proc.ProcessingResponse{Response: &proc.ProcessingResponse_ResponseHeaders{ResponseHeaders: &proc.HeadersResponse{}}}
@@ -145,7 +156,24 @@ func (x *exchange) decide() {
 	began := time.Now()
 	x.event = x.lane.Recorder.Begin(x.request)
 	x.decision = x.s.Engine.Decide(x.event)
+	if x.s.Enforce != nil {
+		x.decision, x.refusal = x.s.Enforce.Apply(x.event, x.decision)
+	}
 	x.decision.Micros = time.Since(began).Microseconds()
+}
+
+func (x *exchange) refuse() *proc.ProcessingResponse {
+	x.done = true
+	x.event.Refuse(x.refusal)
+	x.decision = x.s.Engine.Finish(x.event, x.decision)
+	x.lane.Log.Add(x.event, x.decision)
+	set := &proc.HeaderMutation{}
+	for _, k := range slices.Sorted(maps.Keys(x.refusal.Header)) {
+		set.SetHeaders = append(set.SetHeaders, &core.HeaderValueOption{Header: &core.HeaderValue{Key: k, RawValue: []byte(x.refusal.Header[k])},
+			AppendAction: core.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD})
+	}
+	return &proc.ProcessingResponse{Response: &proc.ProcessingResponse_ImmediateResponse{ImmediateResponse: &proc.ImmediateResponse{
+		Status: &kind.HttpStatus{Code: kind.StatusCode(x.refusal.Status)}, Headers: set, Body: x.refusal.Body, Details: "pramaan_" + x.decision.Applied}}}
 }
 
 func (x *exchange) finish(body []byte, cut bool) {

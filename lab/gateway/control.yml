@@ -1,0 +1,39 @@
+services:
+  guard:
+    command: ["-lab-time=false", "-redis", "redis:6379", "-redis-password", "/keys/redis.password", "-models", "/run/s2/models", "-kill-file", "/run/s2/KILL"]
+    depends_on: [redis]
+
+  redis:
+    image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    command: ["redis-server", "/keys/redis.conf"]
+    volumes: ["../../.lab/redis.conf:/keys/redis.conf:ro"]
+    networks: [isolated]
+
+  postgres:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment: { POSTGRES_USER: pramaan, POSTGRES_PASSWORD_FILE: /keys/postgres.password }
+    volumes: ["../../.lab/postgres.password:/keys/postgres.password:ro", "data:/var/lib/postgresql"]
+    networks: [isolated]
+
+  control:
+    build: ../../control
+    image: pramaan-control
+    env_file: ../../.lab/control.env
+    command: ["--run", "/run/s2/live", "--models", "/run/s2/models", "--model", "/run/s2/model.json", "--tokens", "/keys/access-keys.json", "--redis-password", "/keys/redis.password"]
+    ports: ["127.0.0.1:8930:8930"]
+    volumes:
+      - ../../control:/app/control:ro
+      - ../../discovery:/app/discovery:ro
+      - ../../learner:/app/learner:ro
+      - ../../eval:/app/eval:ro
+      - ../../guard/names.json:/app/guard/names.json:ro
+      - ../../lab:/app/lab:ro
+      - ../../dashboard/dist:/app/dashboard/dist:ro
+      - ../../.lab/access-keys.json:/keys/access-keys.json:ro
+      - ../../.lab/redis.password:/keys/redis.password:ro
+      - ../../${PRAMAAN_RUN:-runs/s4}:/run/s2:ro
+    networks: [isolated, edge]
+    depends_on: [redis, postgres]
+
+volumes:
+  data: { name: "pramaan-${PRAMAAN_DATA:-control}" }

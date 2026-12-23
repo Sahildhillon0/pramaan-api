@@ -103,12 +103,21 @@ type Decision struct {
 	Status    int      `json:"status,omitempty"`
 	Model     string   `json:"model"`
 	Micros    int64    `json:"guard_micros,omitempty"`
+	Policy    int      `json:"policy,omitempty"`
+	ActionID  string   `json:"action_id,omitempty"`
+	Why       string   `json:"why,omitempty"`
+	Refused   bool     `json:"refused,omitempty"`
+
+	unowned, strict bool
+	own             int
+	targets         []string
 }
 
 type object struct{ kind, id string }
 
 type person struct {
 	edges      map[object]Edge
+	live       map[object]Edge
 	unowned    map[object]time.Time
 	incomplete map[string]bool
 	streak     map[string]int
@@ -121,6 +130,9 @@ type Engine struct {
 	people map[string]*person
 	owners map[object]map[string]float64
 	memory memory
+
+	approved, noRelease []string
+	tuned               bool
 }
 
 func LoadModel(path string) (Model, error) {
@@ -152,7 +164,7 @@ func New(m Model) *Engine {
 func (g *Engine) person(id string) *person {
 	p := g.people[id]
 	if p == nil {
-		p = &person{map[object]Edge{}, map[object]time.Time{}, map[string]bool{}, map[string]int{}, map[string]string{}}
+		p = &person{map[object]Edge{}, map[object]Edge{}, map[object]time.Time{}, map[string]bool{}, map[string]int{}, map[string]string{}}
 		g.people[id] = p
 	}
 	return p
@@ -179,6 +191,42 @@ func (g *Engine) add(e Edge) {
 	}
 	if e.Kind != Mentioned {
 		delete(p.unowned, key)
+	}
+}
+
+func (g *Engine) Version() string {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.model.Version
+}
+
+func (g *Engine) Tune(approved, noRelease []string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.approved, g.noRelease, g.tuned = approved, noRelease, true
+}
+
+// the old model's edges go, what was learned live stays
+func (g *Engine) Swap(m Model) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.model, g.owners = m, map[object]map[string]float64{}
+	for _, p := range g.people {
+		p.edges = map[object]Edge{}
+	}
+	for _, e := range m.Edges {
+		g.add(e)
+	}
+	for _, p := range g.people {
+		for _, e := range p.live {
+			g.add(e)
+		}
+	}
+}
+
+func (g *Engine) Restore(events []*capture.Event) {
+	for _, e := range events {
+		g.Finish(e, g.Decide(e))
 	}
 }
 
@@ -226,11 +274,19 @@ func (g *Engine) Decide(e *capture.Event) Decision {
 	if e.Direction == "outbound" || err != nil {
 		return d
 	}
-	plain, c := d, g.read(e, at)
+	c := g.read(e, at)
+	if c.secret != "" {
+		for _, t := range c.targets() {
+			d.targets = append(d.targets, t.id)
+		}
+	}
+	plain, unowned, strict := d, false, false
 	if e.Identity.Verified {
 		p := g.person(e.Identity.ID)
 		for _, u := range c.uses {
-			if n := g.judge(plain, p, u, e, at); n.Risk > d.Risk {
+			n := g.judge(plain, p, u, e, at)
+			unowned, strict = unowned || n.unowned, strict || n.strict
+			if n.Risk > d.Risk {
 				d = n
 			}
 		}
@@ -240,6 +296,7 @@ func (g *Engine) Decide(e *capture.Event) Decision {
 			d = n
 		}
 	}
+	d.unowned, d.strict = unowned, strict
 	return d
 }
 
@@ -327,6 +384,7 @@ func (g *Engine) judge(d Decision, p *person, u use, e *capture.Event, at time.T
 		}
 	}
 	d.Risk = math.Round(gate*(1-rest)*1000) / 1000
+	d.unowned, d.strict = gate >= 0.5, !learning && owner >= 0.9 && missing.Strength > 0
 	d.Type, d.Object, d.Distinct, d.Learning = u.object.kind, u.object.id, distinct, learning
 	for _, l := range ladder {
 		if d.Risk >= l.at {
@@ -362,6 +420,9 @@ func worse(a, b Decision) bool {
 // looks at the response, then learns from it if nothing was wrong
 func (g *Engine) Finish(e *capture.Event, d Decision) Decision {
 	d.Status = e.Status
+	if e.Refused {
+		return d
+	}
 	at, err := time.Parse(time.RFC3339Nano, e.Time)
 	if err != nil {
 		return d
@@ -424,7 +485,12 @@ func (g *Engine) Learn(e *capture.Event, d Decision) {
 		}
 		for _, v := range f.Values {
 			if !echoed[v] {
-				g.add(Edge{e.Identity.ID, noun, v, kind, confidence, field, e.Time})
+				edge := Edge{e.Identity.ID, noun, v, kind, confidence, field, e.Time}
+				key := object{noun, v}
+				if old, ok := p.live[key]; (ok || len(p.live) < maxObjects) && rank(old.Kind) < rank(kind) {
+					p.live[key] = edge
+				}
+				g.add(edge)
 			}
 		}
 	}

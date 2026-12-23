@@ -1,4 +1,5 @@
 import threading
+from collections import Counter
 from pathlib import Path
 
 from eval.files import read_jsonl
@@ -34,3 +35,20 @@ class Live:
         found = [d for d in self.decisions() if all(d.get(k) == v for k, v in wanted.items())]
         limit = query.get("limit", "100")
         return found[-min(int(limit) if limit.isdecimal() and int(limit) else 100, MAX_ROWS):]
+
+    def refused(self):
+        return dict(Counter(d["action_id"] for d in self.decisions() if d.get("refused") and d.get("action_id")))
+
+    # what enforcing each API would have done so far
+    def preview(self):
+        routes = {}
+        for d in self.decisions():
+            if d.get("direction") == "outbound":
+                continue
+            r = routes.setdefault(d["route"], {"route": d["route"], "label": d.get("label", ""), "requests": 0, "challenge": 0, "rate_limit": 0, "block": 0, "refused": 0, "people": set()})
+            r["requests"] += 1
+            r["refused"] += bool(d.get("refused"))
+            if d["action"] in ("challenge", "rate_limit", "block"):
+                r[d["action"]] += 1
+                r["people"].add(d["identity"] or d["source"])
+        return sorted(({**r, "people": len(r["people"])} for r in routes.values()), key=lambda r: (-r["people"], r["route"]))

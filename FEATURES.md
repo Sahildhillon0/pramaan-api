@@ -1,6 +1,6 @@
 # Features
 
-**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) and S3 (F-D13, F-B4 to F-B7, F-T2 to F-T7) are done. Every other feature is not started.
+**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) and S3 (F-D13, F-B4 to F-B7, F-T2 to F-T7) and S4 (F-E2 to F-E6, F-E8, F-U3) are done. Every other feature is not started.
 
 - **Must:** needed to answer the problem statement.
 - **Should:** strengthens the result.
@@ -184,10 +184,16 @@ Then link findings into multi-step incidents.
 4. Test guard, Redis and database failures.
 
 **Exit gate**
-- [ ] The attacker is blocked while a second user on the same route is unaffected.
-- [ ] Benign disruption is at most 0.1% on development replays, with the sample size stated.
-- [ ] Expiry, override, rollback and kill switch pass automated tests.
-- [ ] Records read before block are reported.
+- [x] The attacker is blocked while a second user on the same route is unaffected.
+- [x] Benign disruption is at most 0.1% on development replays, with the sample size stated.
+- [x] Expiry, override, rollback and kill switch pass automated tests.
+- [x] Records read before block are reported.
+
+**Status on 23 December 2026: complete.** Run `python run_s4.py`. No normal request was refused: 0 of 1,215 on the development set, and 0 of 9,849 in eight more replays where the same people make new random choices. The check also stops Redis, PostgreSQL, the control service and the guard while an attack is running.
+
+**Moved to later stages**
+- Sharing counters between several guards: S6 ([ISS-13](ISSUES.md#iss-13-state-across-several-guards)).
+- A web page for the step-up code: only the API exists ([ISS-12](ISSUES.md#iss-12-a-challenge-needs-application-support)).
 
 ### S5: Full coverage
 

@@ -222,13 +222,19 @@ func (g *Engine) stuffing(d Decision, c call) Decision {
 func (g *Engine) guessing(d Decision, c call) Decision {
 	best := d
 	for _, t := range c.targets() {
-		fails := len(g.memory.since("fails|"+c.family+"|"+t.id, c.at, window))
+		hits, own := g.memory.since("fails|"+c.family+"|"+t.id, c.at, window), 0
+		for _, h := range hits {
+			if h.value == c.e.Source {
+				own++
+			}
+		}
+		fails := len(hits)
 		usual := max(2, g.model.SecretFailures[c.family])
 		name := FieldNoun(c.e.Path, c.secret)
 		n := g.score(d, rule{kind: "code_guessing", owasp: apiAuth}, []Signal{
 			{"same_account_failures", 0.70, grow(float64(fails), 2, 8), fmt.Sprintf("%d wrong %s attempts in a row for one account", fails, name)},
 			{"above_usual", 0.50, grow(float64(fails), float64(usual), float64(usual*4)), fmt.Sprintf("users usually need at most %d wrong attempts", usual)}, g.risky(d)})
-		n.Type, n.Object = t.kind, t.id
+		n.Type, n.Object, n.own = t.kind, t.id, own
 		if n.Risk > best.Risk {
 			best = n
 		}
@@ -287,11 +293,15 @@ func (g *Engine) flow(d Decision, c call) Decision {
 			{"step_repeated", 0.60, b2f(again > 0), fmt.Sprintf("already done for this %[2]s, %[1]d times so far, normally once", again, u.object.kind)},
 			{"broken_before", 0.55, grow(float64(mine), 1, 4), fmt.Sprintf("this user broke the usual order %d times in 24 hours", mine)}, g.risky(d)}
 		r := rule{kind: "flow_abuse", owasp: apiFlow, first: mine <= 1}
-		if !step.Approved {
+		approved := step.Approved
+		if g.tuned {
+			approved = slices.Contains(g.approved, c.route)
+		}
+		if !approved {
 			r.top = Alert
 		}
 		broke, used := g.crowd(c)
-		if broke >= releasePeople && float64(broke) >= releaseShare*float64(used) {
+		if !slices.Contains(g.noRelease, c.route) && broke >= releasePeople && float64(broke) >= releaseShare*float64(used) {
 			r.top = Alert
 			signals = append(signals, Signal{"maybe_release", 0, 1, fmt.Sprintf("%d of %d users changed together, this may be a new release", broke, used)})
 		}

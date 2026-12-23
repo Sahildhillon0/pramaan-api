@@ -41,6 +41,9 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-31](#iss-31-many-accounts-can-imitate-a-release) | Many accounts can imitate a release | Medium | S6 |
 | [ISS-32](#iss-32-rare-behaviour-is-not-learned) | Rare behaviour is not learned | High | S6 |
 | [ISS-33](#iss-33-attack-scores-come-from-scenarios-we-built-with) | Attack scores come from scenarios we built with | High | S6 |
+| [ISS-34](#iss-34-a-limited-attacker-can-still-read-slowly) | A limited attacker can still read slowly | High | S6 |
+| [ISS-35](#iss-35-blocking-an-address-can-affect-others-behind-it) | Blocking an address can affect others behind it | Medium | S6 |
+| [ISS-36](#iss-36-a-crash-can-lose-the-last-moments-of-the-log) | A crash can lose the last moments of the log | Medium | S6 |
 
 ---
 
@@ -193,6 +196,7 @@ The gateway cannot create a complete OTP experience by itself, and API clients m
 
 **Plan:** demonstrate with a small local step-up page and a documented response format. Use rate-limit where challenge is unsupported.
 **Done when:** the supported client can complete a challenge and an unsupported client gets a clear response.
+**Closed on 23 December 2026:** `run_s4.py` completes a challenge through Envoy: `401`, a new code, then access. Clients that cannot do this are slowed with `429` instead. PaisaBank has the step-up API but no web page for it, and the organiser's apps would each need such an API.
 
 ### ISS-13: State across several guards
 
@@ -207,6 +211,7 @@ With the starting values, the worked example allows three records to be read bef
 
 **Plan:** offer strict mode where ownership is reliable, tune on development data and report the number openly.
 **Done when:** every BOLA result includes records read before the block.
+**Closed on 23 December 2026:** `run_s4.py` reports the number for each attack. Attackers read 99 records when watching only, 27 with enforcement and 18 with strict mode on three APIs. The number is not zero, and slow reading is still possible ([ISS-34](#iss-34-a-limited-attacker-can-still-read-slowly)).
 
 ### ISS-22: Logging every decision under load
 
@@ -215,6 +220,7 @@ The problem statement requires every decision to be logged, but waiting for a da
 **Plan:** use an asynchronous stream, a bounded local spool and a loss counter.
 **Done when:** request and decision counts match during the load test, and a forced overflow raises an alert.
 **Progress in S2:** the log never delays a request, counts any loss and alerts on it. All requests in the load test were logged. If the queue fills up, decisions are lost rather than spooled to disk.
+**Closed on 23 December 2026:** counts match in the load test with enforcement on, and a test overflows the queue on purpose: every lost decision is counted, and any loss raises an alert. The planned spool to disk was not built.
 
 ## Privacy and delivery
 
@@ -284,6 +290,7 @@ When many users break the same order rule together, the guard assumes a new rele
 
 **Plan:** in S4, let an analyst reject a suspected release, and compare it with real deployment times where the organiser provides them.
 **Done when:** a coordinated attack scenario is not hidden by the release rule.
+**Progress in S4:** an administrator can press "Not a release" on the finding. After that, users of this API are judged one by one again. Until someone does, the attack is still not limited.
 
 ### ISS-32: Rare behaviour is not learned
 
@@ -298,6 +305,27 @@ The detectors were written while looking at the same development scenarios they 
 
 **Plan:** score the reserved scenarios once, in S6, and ask a teammate to add attacks without telling the author.
 **Done when:** results on unseen attacks are published next to the development score.
+
+### ISS-34: A limited attacker can still read slowly
+
+Rate-limit lets one request a minute through, so an attacker who never reaches block can keep reading one record a minute. This happens on routes where ownership is less certain, such as harvested profile IDs.
+
+**Plan:** use strict mode where ownership is reliable, and lower the limit for records without proof of ownership.
+**Done when:** a slow attack over several hours is tested, and the number of records read is reported.
+
+### ISS-35: Blocking an address can affect others behind it
+
+Before sign-in there is no user to block, so password stuffing is stopped by network address. Other people behind the same address, such as an office or a mobile network, cannot sign in until the action ends. Users who are already signed in are not affected.
+
+**Plan:** use a challenge or a device signal before blocking a busy address, and show how many known users share it.
+**Done when:** a test has real users and an attacker behind one address, and the effect on the users is reported.
+
+### ISS-36: A crash can lose the last moments of the log
+
+The guard writes its log every 0.2 seconds so that requests never wait. If the process is killed, up to that much is lost, for both the decision record and what the guard remembers after a restart. A normal stop loses nothing.
+
+**Plan:** measure the loss under load, and decide whether a second copy outside the process is worth its cost.
+**Done when:** the loss after a crash under load is reported.
 
 ## Adding an issue
 

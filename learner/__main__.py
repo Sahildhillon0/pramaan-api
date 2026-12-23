@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 
 from discovery import engine
-from discovery.store import Store
+from discovery.store import open_store
 from eval.files import read_jsonl, write_json
 from learner import findings, model
 
@@ -15,7 +15,7 @@ def train(estate, run, reviewed=None):
     allowed = []
     if reviewed:
         old = read_jsonl(Path(reviewed) / "output/decisions.jsonl")
-        allowed = findings.grants(findings.build(old, None, Store(Path(reviewed) / "inventory.db").reviews()))
+        allowed = findings.grants(findings.build(old, None, open_store(reviewed).reviews()))
     return model.build(events, engine.build(estate, events, words), read_jsonl(past) if past.exists() else (),
                        allowed, estate.get("staff_roles", ()), read_jsonl(calls) if calls.exists() else (),
                        estate.get("approved_rules", ()), estate.get("private_routes", ()))

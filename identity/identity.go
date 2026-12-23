@@ -15,7 +15,10 @@ import (
 	"pramaan/lab/token"
 )
 
-type Claims struct{ Subject, Role string }
+type Claims struct {
+	Subject, Role string
+	AuthTime      int64
+}
 
 type Verifier interface {
 	Verify(raw string) (Claims, error)
@@ -64,6 +67,7 @@ func (k KeySet) Verify(raw string) (Claims, error) {
 		Sub  string
 		Role string
 		Exp  float64
+		Auth float64 `json:"auth_time"`
 	}
 	for i, into := range []any{&head, &body} {
 		data, err := base64.RawURLEncoding.DecodeString(parts[i])
@@ -88,5 +92,5 @@ func (k KeySet) Verify(raw string) (Claims, error) {
 	if body.Exp == 0 || time.Now().After(time.Unix(int64(body.Exp), 0)) {
 		return Claims{}, errInvalid
 	}
-	return Claims{Subject: body.Sub, Role: body.Role}, nil
+	return Claims{Subject: body.Sub, Role: body.Role, AuthTime: int64(body.Auth)}, nil
 }

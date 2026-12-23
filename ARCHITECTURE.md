@@ -131,7 +131,13 @@ Object ownership is updated **before** the response reaches the client on ID-iss
 
 ### 4.4 Human control
 
-An analyst can approve, shorten or cancel an action, add a temporary exception, or roll back to the previous policy. The control API validates and audits the change, then publishes it to every guard.
+An analyst can cancel an action or add a temporary exception. An administrator can also change the policy, roll it back or use the kill switch. The control API saves and audits the change in PostgreSQL first, then publishes it to every guard through Redis.
+
+| Redis key | Content |
+|---|---|
+| `pramaan:control` | One JSON document with the policy, overrides, cancelled actions and kill switch. Guards read it every 200 ms |
+| `pramaan:actions` | Stream of actions. Guards write to it and read each other's |
+| `pramaan:guard:<name>` | What each guard is running. It disappears 5 seconds after the guard stops |
 
 ## 5. Envoy integration
 
@@ -151,8 +157,8 @@ The egress listener tells the guard that a call is outbound, so those events and
 | Request body | `BUFFERED_PARTIAL`, only for JSON requests | Avoid paying for every request |
 | Response body | `BUFFERED_PARTIAL`, only for JSON responses | `BUFFERED` returns an error when the body exceeds the limit |
 | `allow_mode_override` | On, with allowed modes restricted | Lets the guard choose body handling per route |
-| `message_timeout` | 200 ms, set explicitly | Far above the measured latency; to be lowered with enforcement in S4 |
-| `failure_mode_allow` | `true` by default, `false` on selected sensitive routes | The Envoy default is fail-closed; per-route override is supported |
+| `message_timeout` | 200 ms, set explicitly | Far above the measured latency. Kept in S4, because a shorter limit would let more requests pass unjudged during a pause |
+| `failure_mode_allow` | `true` by default, `false` on `/v2/admin/` in the lab | The Envoy default is fail-closed; per-route override is supported |
 | `observability_mode` | Not used on the main path | It ignores the processor's response, so it cannot enforce |
 
 Observe mode is implemented **inside the guard**: it computes and logs the full decision but always answers "continue". The path measured in observe mode is therefore the path used for enforcement.
@@ -162,9 +168,9 @@ Observe mode is implemented **inside the guard**: it computes and logs the full 
 | State | Location | If lost |
 |---|---|---|
 | APIs, evidence, findings, policies, audit | PostgreSQL | Restore from backup |
-| Ownership edges | Guard memory and Redis, with a durable copy in PostgreSQL | Reload; affected routes return to learning |
-| Rolling counters | Guard memory and Redis | Rebuild from new traffic |
-| Active actions and overrides | Redis and PostgreSQL | Reload from PostgreSQL |
+| Ownership edges | Model file, plus guard memory for what was learned live | Reload the model and replay the last 24 hours of the guard's own log |
+| Rolling counters | Guard memory | Replayed from the same log ([D-21](DECISION.md#d-21-one-control-document-and-memory-rebuilt-from-the-log)) |
+| Active actions and overrides | Guard memory, Redis and PostgreSQL | The control service republishes them from PostgreSQL |
 | Last raw numeric ID, for step detection | Guard memory only, short lifetime | Lost by design; never saved |
 | Pseudonymisation key | Secret store or environment, never in a database | Learned links cannot be matched; relearn |
 
@@ -172,13 +178,15 @@ Observe mode is implemented **inside the guard**: it computes and logs the full 
 
 | Failure | Behaviour |
 |---|---|
-| Guard slow or down | Traffic continues by default; selected routes may fail closed; a visible alert is raised |
-| Redis down | Guard uses its in-memory snapshot and active actions, and makes no new `block` decisions |
-| PostgreSQL down | Inline path is unaffected; dashboard is limited |
+| Guard slow or down | Traffic continues by default; selected routes fail closed; the console shows that no guard is running |
+| Guard restarted | It replays its own log, so it still remembers recent attacks. Its active actions return from Redis |
+| Redis down | Guard uses its in-memory model and active actions, and makes no new `block` decisions |
+| PostgreSQL down | Inline path is unaffected; the console answers 503 and changes nothing. The kill file still works |
+| Control service down | Actions still expire on time; no changes can be made from the console |
 | Learner down | Last good snapshot stays in use and its age is displayed |
 | Bad snapshot | Validation rejects it, or an operator rolls back |
 | Body truncated or unreadable | Missing IDs are marked "unknown", never treated as proof of abuse |
-| Decision stream full | Events go to a bounded local spool; any loss is counted and alerted |
+| Decision log full | Requests are not delayed. Any loss is counted and alerted |
 | Suspected mass false positive | Kill switch returns all routes to observe mode |
 
 ## 8. Security of PramaanAPI itself
@@ -216,6 +224,6 @@ Latency is measured by running the same load through (a) Envoy alone, (b) Envoy 
 | S1 | Connectors, reconciler, SQLite store, local inventory API and page |
 | S2 | Guard beside Envoy, ownership learner, findings API and page |
 | S3 | Flow and contract learners, egress listener with mock third party |
-| S4 | Enforcement engine, overrides, rollback, kill switch |
+| S4 | Enforcement in the guard, control service, PostgreSQL, Redis, React dashboard with sign-in, model change without a restart |
 | S5 | Remaining connectors, dependency graph |
 | S6 | Load tests, Akto comparison, optional multi-guard deployment |

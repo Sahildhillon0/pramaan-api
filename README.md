@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: S0 to S3 are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record and how the app is normally used, and detects nine types of abuse live behind Envoy. **It only watches**: nothing is blocked until S4. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: S0 to S4 are complete.** PramaanAPI builds one labelled API inventory, learns who owns which record and how the app is normally used, detects nine types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -71,7 +71,7 @@ If time runs short, S0, S1, S2 and S4 form the smallest convincing end-to-end pr
 
 Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN, then DECISION and ISSUES.
 
-## Planned technology
+## Technology
 
 | Area | Choice |
 |---|---|
@@ -79,7 +79,7 @@ Suggested order for a new team member: this file, FEATURES, ARCHITECTURE, DESIGN
 | Inline guard | Go |
 | Discovery, learning, control API | Python |
 | Storage | PostgreSQL (durable), Redis (fast state and event streams) |
-| Dashboard | React |
+| Dashboard | React with Vite |
 | Route and APK extraction | Semgrep or tree-sitter; jadx and apktool |
 | Traffic generation | k6 or Locust |
 | Test applications | PaisaBank (our own, in `lab/`), then OWASP crAPI |
@@ -106,13 +106,14 @@ pramaan-api/
   sensitive/      Detects Aadhaar-like, PAN-like, card and similar values
   cmd/capture/    Records traffic in front of a local gateway
 
-  control/        Planned: control API for enforcement (S4)
-  dashboard/      Planned: React interface (S4 onwards)
+  run_s4.py       Runs every S4 check with one command (needs Docker and Node.js)
+  control/        Policy, overrides, rollback, kill switch, sign-in and audit log
+  dashboard/      React interface
 ```
 
 ## Getting started
 
-You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2, S3 and crAPI also need Docker.
+You need **Go 1.27+** and **Python 3.13+**. Go downloads its own libraries on the first run. S2, S3, S4 and crAPI also need Docker, and S4 needs **Node.js 22+** to build the dashboard.
 
 ```text
 python run_s0.py
@@ -189,6 +190,46 @@ Together that is **17 of 17** attack scenarios, against **2 of 17** for simple r
 - The detectors were built while looking at these same scenarios, in an app we wrote. The reserved attacks have not been scored yet; that happens in S6 ([ISS-33](ISSUES.md#iss-33-attack-scores-come-from-scenarios-we-built-with)).
 - With half the users missing from training, 14 of 17 are detected. Admin abuse, customer search abuse and coupon stacking are missed, because too little normal traffic was left to learn from ([ISS-32](ISSUES.md#iss-32-rare-behaviour-is-not-learned)).
 - Two settings were made by hand in `lab/estates/paisabank.json`: the coupon rule is approved, and the profile contact route is marked private.
+
+### Enforcement (S4)
+
+```text
+python run_s4.py           check enforcement live, including failures
+python run_s4.py --demo    start everything, run one attack and leave it open to explore
+python run_s4.py --attack  repeat the attack, to see it refused once the API is enforced
+python run_s4.py --stop    stop the demo; its database is kept
+```
+
+The demo prints the dashboard address, `http://127.0.0.1:8930`, and an access key. Keys for all three roles are in `.lab/access-keys.json`.
+
+| Private records read by attackers | Watching only | Enforcing | Enforcing, strict on 3 APIs |
+|---|---|---|---|
+| Guessed account IDs, 3 scenarios | 48 | 6 | 0 |
+| IDs taken from the feed | 10 | 4 | 4 |
+| Statements | 8 | 2 | 2 |
+| Attack in several steps | 14 | 7 | 4 |
+| Password stuffing, then theft | 6 | 0 | 0 |
+| Customer search | 7 | 3 | 3 |
+| Staff API used by a customer | 3 | 2 | 2 |
+| Hidden parameter | 3 | 3 | 3 |
+| **All** | **99** | **27** | **18** |
+
+- **Normal use:** 0 of 1,215 normal requests were refused, and 0 of 9,849 in eight more replays with new random choices, using strict mode.
+- **Speed of changes:** a new policy, cancel, rollback and the kill switch each took effect in under a second.
+- **Narrow:** a blocked attacker still reaches their own account, and other users of the same API notice nothing.
+- **Failures:** with Redis or PostgreSQL down, existing blocks stay and users are served. With the guard down, normal APIs stay open and the admin API closes.
+
+| Latency at 300 requests a second | p50 | p95 | p99 |
+|---|---|---|---|
+| Envoy alone | 0.44 ms | 0.62 ms | 0.79 ms |
+| Guard, watching | 0.94 ms | 1.13 ms | 1.46 ms |
+| Guard, enforcing | 0.93 ms | 1.10 ms | 1.41 ms |
+
+**Read these results with care**
+- A few records are still read before the guard is sure. Strict mode stops the first request only when the owner is known, which is why it does not help with feed IDs or statements. The hidden parameter attack is only reported, never stopped, because the reply is the app's mistake.
+- An attacker who is slowed but not blocked can still read one record a minute ([ISS-34](ISSUES.md#iss-34-a-limited-attacker-can-still-read-slowly)).
+- The extra replays use the same synthetic people and the same kinds of behaviour, so they show stability, not real-world accuracy.
+- Latency used 1,800 requests on each path, on one laptop. Volume limits were off, because 30 test users at this speed look like heavy use.
 
 ### crAPI behind Envoy
 

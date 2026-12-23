@@ -12,6 +12,8 @@ import (
 type Claims struct {
 	Subject string `json:"sub"`
 	Role    string `json:"role"`
+	// set after a second check, such as an OTP
+	AuthTime int64 `json:"auth_time,omitempty"`
 }
 
 var errInvalid = errors.New("invalid token")

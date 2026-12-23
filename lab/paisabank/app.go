@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"pramaan/lab/token"
 )
@@ -68,6 +69,7 @@ func (a *App) routes() {
 	m.HandleFunc("POST /v2/auth/login", a.login(true))
 	m.HandleFunc("POST /v2/auth/otp/send", a.sendOTP)
 	m.HandleFunc("POST /v2/auth/otp/verify", a.verifyOTP(true))
+	m.HandleFunc("POST /v2/auth/step-up", a.auth(a.stepUp))
 	m.HandleFunc("GET /v2/me/accounts", a.auth(a.myAccounts))
 	m.HandleFunc("GET /v2/me/statements", a.auth(a.myStatements))
 	m.HandleFunc("GET /v2/accounts/{id}", a.auth(a.account))
@@ -190,6 +192,19 @@ func (a *App) verifyOTP(lockout bool) http.HandlerFunc {
 		}
 		reply(w, http.StatusOK, obj{"verified": true})
 	}
+}
+
+func (a *App) stepUp(w http.ResponseWriter, r *http.Request, u *User) {
+	ok := read(r)["otp"] == u.OTP
+	if a.limited(a.otpFails, u.Phone, ok, true) {
+		fail(w, http.StatusTooManyRequests, "too many attempts")
+		return
+	}
+	if !ok {
+		fail(w, http.StatusUnauthorized, "wrong code")
+		return
+	}
+	reply(w, http.StatusOK, obj{"token": token.Issue(a.secret, token.Claims{Subject: u.ID, Role: u.Role, AuthTime: time.Now().Unix()})})
 }
 
 func accountView(id string) obj {

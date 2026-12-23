@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
@@ -12,26 +13,46 @@ CREATE TABLE IF NOT EXISTS history (at TEXT, api TEXT, change TEXT);
 """
 
 
-def _now():
-    return datetime.now(UTC).isoformat(timespec="seconds")
+def now():
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 class Store:
-    def __init__(self, path):
-        self.path = str(path)
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._open()) as db, db:
-            db.executescript(SCHEMA)
+    schema = SCHEMA
+
+    # a file path means SQLite, a postgresql:// address means PostgreSQL
+    def __init__(self, where):
+        self.where = str(where)
+        self.postgres = self.where.startswith("postgresql://")
+        if not self.postgres:
+            Path(where).parent.mkdir(parents=True, exist_ok=True)
+        self._do(*((s, ()) for s in self.schema.split(";") if s.strip()))
 
     def _open(self):
-        db = sqlite3.connect(self.path)
+        if self.postgres:
+            import psycopg
+            from psycopg.rows import dict_row
+            return psycopg.connect(self.where, row_factory=dict_row, connect_timeout=2)
+        db = sqlite3.connect(self.where)
         db.row_factory = sqlite3.Row
         return db
 
-    def inventory(self):
+    def _sql(self, text):
+        return text.replace("?", "%s") if self.postgres else text
+
+    def _all(self, text, *args):
         with closing(self._open()) as db:
-            row = db.execute("SELECT body FROM inventory").fetchone()
-        return json.loads(row["body"]) if row else None
+            return [dict(r) for r in db.execute(self._sql(text), args).fetchall()]
+
+    # all or nothing
+    def _do(self, *steps):
+        with closing(self._open()) as db, db:
+            for text, args in steps:
+                db.execute(self._sql(text), args)
+
+    def inventory(self):
+        rows = self._all("SELECT body FROM inventory")
+        return json.loads(rows[0]["body"]) if rows else None
 
     def save(self, inventory):
         old = {a["id"]: a["label"] for a in (self.inventory() or {"apis": []})["apis"]}
@@ -39,29 +60,28 @@ class Store:
         changes = [(k, f"added as {v}") for k, v in new.items() if k not in old]
         changes += [(k, f"{old[k]} to {v}") for k, v in new.items() if k in old and old[k] != v]
         changes += [(k, "removed") for k in old if k not in new]
-        with closing(self._open()) as db, db:
-            db.execute("INSERT OR REPLACE INTO inventory VALUES (1, ?)", (json.dumps(inventory),))
-            db.executemany("INSERT INTO history VALUES (?, ?, ?)", [(_now(), k, c) for k, c in changes])
+        self._do(("INSERT INTO inventory VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body", (json.dumps(inventory),)),
+                 *(("INSERT INTO history VALUES (?, ?, ?)", (now(), k, c)) for k, c in changes))
 
     def decisions(self):
-        with closing(self._open()) as db:
-            return [dict(r) for r in db.execute("SELECT * FROM decisions ORDER BY at, evidence_id, api")]
+        return self._all("SELECT * FROM decisions ORDER BY at, evidence_id, api")
 
     def decide(self, evidence_id, api, kind, reason=""):
-        with closing(self._open()) as db, db:
-            db.execute("DELETE FROM decisions WHERE evidence_id = ? AND (api = ? OR kind = 'join')", (evidence_id, api))
-            if kind != "forget":
-                db.execute("INSERT INTO decisions VALUES (?, ?, ?, ?, ?)", (evidence_id, api, kind, reason, _now()))
-            db.execute("INSERT INTO history VALUES (?, ?, ?)", (_now(), api, f"{kind} {evidence_id}: {reason}"))
+        steps = [("DELETE FROM decisions WHERE evidence_id = ? AND (api = ? OR kind = 'join')", (evidence_id, api))]
+        if kind != "forget":
+            steps.append(("INSERT INTO decisions VALUES (?, ?, ?, ?, ?)", (evidence_id, api, kind, reason, now())))
+        self._do(*steps, ("INSERT INTO history VALUES (?, ?, ?)", (now(), api, f"{kind} {evidence_id}: {reason}")))
 
     def history(self, api):
-        with closing(self._open()) as db:
-            return [dict(r) for r in db.execute("SELECT * FROM history WHERE api = ? ORDER BY rowid", (api,))]
+        return self._all("SELECT * FROM history WHERE api = ? ORDER BY at", api)
 
     def reviews(self):
-        with closing(self._open()) as db:
-            return {r["finding"]: {"status": r["status"], "comment": r["comment"], "reviewed_at": r["at"]} for r in db.execute("SELECT * FROM reviews")}
+        return {r["finding"]: {"status": r["status"], "comment": r["comment"], "reviewed_at": r["at"]} for r in self._all("SELECT * FROM reviews")}
 
     def review(self, finding, status, comment):
-        with closing(self._open()) as db, db:
-            db.execute("INSERT OR REPLACE INTO reviews VALUES (?, ?, ?, ?)", (finding, status, comment, _now()))
+        self._do(("INSERT INTO reviews VALUES (?, ?, ?, ?) ON CONFLICT (finding) DO UPDATE SET status = excluded.status, comment = excluded.comment, at = excluded.at",
+                  (finding, status, comment, now())))
+
+
+def open_store(run):
+    return Store(os.environ.get("PRAMAAN_DB") or Path(run) / "inventory.db")

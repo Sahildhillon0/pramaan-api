@@ -30,6 +30,7 @@ services:
     user: "0"
     entrypoint: ["/bin/pramaan/guard", "-listen", "0.0.0.0:9002", "-model", "/run/s2/model.json", "-vocab", "/run/s2/vocab.json",
                  "-key", "/keys/hmac.key", "-shared-key", "/keys/signing.key", "-partners", "/keys/partners.json", "-out", "/run/s2/live", "-host", "api.paisabank.local", "-lab-time", "-trusted-hops", "1"]
+    command: ${PRAMAAN_GUARD_ARGS:-}
     volumes: ["../../runs/bin:/bin/pramaan:ro", "../../.lab:/keys:ro", "../../${PRAMAAN_RUN:-runs/s2}:/run/s2"]
     networks: [isolated]
 
