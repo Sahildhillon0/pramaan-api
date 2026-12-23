@@ -38,6 +38,7 @@ func main() {
 	model := flag.String("model", "", "ownership model; when set, decisions are written too")
 	control := flag.String("control", "", "policy file; when set, decisions are enforced")
 	choices := flag.Uint64("choices", 0, "another random seed for what people do, same people and records")
+	people := flag.Uint64("people", 0, "which synthetic people to use, 0 means the usual ones for this set")
 	rewrites := flag.String("rewrites", "", "JSON list of public paths that the gateway renames")
 	serve := flag.String("serve", "", "only run PaisaBank on this address, inside the lab network")
 	through := flag.String("through", "", "send the traffic to this gateway instead of the built-in one")
@@ -57,16 +58,16 @@ func main() {
 		}
 		return
 	}
-	if err := run(*set, *out, *private, *vocab, *rewrites, *model, *control, *choices, *leak); err != nil {
+	if err := run(*set, *out, *private, *vocab, *rewrites, *model, *control, *people, *choices, *leak); err != nil {
 		log.Fatal("lab: ", err)
 	}
 }
 
-func run(set, out, private, vocab, rewrites, model, control string, choices uint64, leak bool) error {
-	seed := uint64(1)
-	if set == "reserved" {
-		seed = 2
+func run(set, out, private, vocab, rewrites, model, control string, seed, choices uint64, leak bool) error {
+	if seed == 0 {
+		seed = map[string]uint64{"reserved": 2, "blind": 3}[set]
 	}
+	seed = max(seed, 1)
 	users := paisabank.Seed(traffic.UserCount, seed)
 	scripts, err := traffic.Scripts(set, users)
 	if err != nil {

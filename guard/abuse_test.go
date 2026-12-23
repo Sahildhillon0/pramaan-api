@@ -235,3 +235,53 @@ func TestFullMemoryStaysFast(t *testing.T) {
 		t.Errorf("%d old trails kept", len(m.trails))
 	}
 }
+
+func TestAttackSpreadOverManyAddresses(t *testing.T) {
+	m := shop()
+	m.Crowds = map[string]int{"tries POST /login": 1, "started POST /otp/send": 1}
+	login := func(s *shopper, n int, source string, status int) Decision {
+		return s.do("", source, "POST", "/login", status, nil, form("username", fmt.Sprintf("u%d", n)), nil)
+	}
+	s := &shopper{New(m), began}
+	worst := Observe
+	for n := range 40 {
+		if d := login(s, n, fmt.Sprintf("ip%d", n), 401); level(d.Action) > level(worst) {
+			worst = d.Action
+		}
+		if d := login(s, 100+n, fmt.Sprintf("home%d", n), 200); d.Action != Observe {
+			t.Fatalf("a normal sign-in was flagged: %+v", d)
+		}
+	}
+	if worst != Alert {
+		t.Fatalf("an attack hidden in a busy hour: %s", worst)
+	}
+	s = &shopper{New(m), began}
+	for n := range 40 {
+		d := login(s, n, fmt.Sprintf("ip%d", n), 401)
+		if n >= 25 && (d.Kind != "spread_attack" || d.Action != Alert) {
+			t.Fatalf("attempt %d: %s %s", n, d.Kind, d.Action)
+		}
+	}
+	s = &shopper{New(m), began}
+	for n := range 40 {
+		if d := login(s, n, "one", 401); d.Kind == "spread_attack" {
+			t.Fatal("one busy address is not a spread attack")
+		}
+	}
+	s = &shopper{New(m), began}
+	var d Decision
+	for n := range 40 {
+		d = s.do("", fmt.Sprintf("ip%d", n), "POST", "/otp/send", 202, nil, []capture.Field{{Path: "phone", Values: []string{fmt.Sprintf("p%d", n)}}}, nil)
+	}
+	if d.Kind != "spread_attack" || d.Action != Alert {
+		t.Fatalf("flood from many addresses: %s %s", d.Kind, d.Action)
+	}
+	s = &shopper{New(m), began}
+	for n := range 60 {
+		phone := []capture.Field{{Path: "phone", Values: []string{fmt.Sprintf("p%d", n)}}}
+		if d := s.do("", fmt.Sprintf("ip%d", n), "POST", "/otp/send", 202, nil, phone, nil); d.Kind == "spread_attack" {
+			t.Fatalf("a busy hour was flagged: %+v", d)
+		}
+		s.do("", fmt.Sprintf("ip%d", n), "POST", "/otp/verify", 200, nil, append(phone, capture.Field{Path: "otp"}), nil)
+	}
+}

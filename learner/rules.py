@@ -120,6 +120,33 @@ def secrets(rows):
     return dict(sorted(worst.items()))
 
 
+# the busiest normal hour of a step, over all users together
+def crowds(rows, follows):
+    failed, open_ = defaultdict(lambda: defaultdict(set)), defaultdict(lambda: defaultdict(set))
+    out = {}
+    for e in rows:
+        hour = int(when(e) // 3600)
+        if any(SECRET.search(f["path"].rsplit(".", 1)[-1]) for f in e.get("request_fields", [])):
+            name = f"tries {e['method']} {family(e['path'])}"
+            out.setdefault(name, 0)
+            for slot, v in values(e):
+                if slot[0] == "b":
+                    (failed[name][hour].discard if ok(e) else failed[name][hour].add)(v)
+        for start, f in follows.items():
+            name = f"started {start}"
+            out.setdefault(name, 0)
+            for slot, v in values(e) if ok(e) else ():
+                if route(e) == start and slot == f["slot"]:
+                    open_[name][hour].add(v)
+                elif route(e) == f["then"] and slot == f["then_slot"]:
+                    open_[name][hour].discard(v)
+                    open_[name][hour - 1].discard(v)
+    for hours in (failed, open_):
+        for name, sets in hours.items():
+            out[name] = max(map(len, sets.values()), default=0)
+    return dict(sorted(out.items()))
+
+
 def contracts(rows, inventory, staff_roles):
     population, people, fields, records, count = defaultdict(set), defaultdict(lambda: defaultdict(set)), defaultdict(set), defaultdict(Counter), Counter()
     returned = defaultdict(set)
@@ -171,5 +198,6 @@ def providers(rows):
 
 def build(events, outbound=(), inventory=None, staff_roles=(), approved=()):
     rows = sorted(events, key=lambda e: (e["time"], e["request_id"]))
-    return {"flows": lifecycles(rows, approved), "follow_ups": follow_ups(rows), "volumes": volumes(rows), "secret_failures": secrets(rows),
+    follows = follow_ups(rows)
+    return {"flows": lifecycles(rows, approved), "follow_ups": follows, "crowds": crowds(rows, follows), "volumes": volumes(rows), "secret_failures": secrets(rows),
             "contracts": contracts(rows, inventory, staff_roles), "providers": providers(outbound)}

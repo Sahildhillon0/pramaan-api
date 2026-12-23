@@ -66,6 +66,7 @@ type hit struct {
 	at    time.Time
 	value string
 	bad   bool
+	from  string
 }
 
 type life struct {
@@ -151,6 +152,63 @@ func writes(method string) bool {
 type rule struct {
 	kind, owasp, top string
 	first            bool
+}
+
+const (
+	crowdFloor  = 10
+	crowdSpread = 5
+)
+
+// many addresses doing a little each, so only a person may act on it
+func (g *Engine) spread(d Decision, c call) []Decision {
+	var out []Decision
+	look := func(key, name, what string, open func(hit) bool) {
+		usual, known := g.model.Crowds[name]
+		if !known {
+			return
+		}
+		hits := g.memory.since(key, c.at, time.Hour)
+		last, from := map[string]bool{}, map[string]map[string]bool{}
+		for _, h := range hits {
+			last[h.value] = open(h)
+		}
+		for _, h := range hits {
+			if last[h.value] {
+				if from[h.from] == nil {
+					from[h.from] = map[string]bool{}
+				}
+				from[h.from][h.value] = true
+			}
+		}
+		// one busy address is judged on its own
+		left := map[string]bool{}
+		for source, values := range from {
+			if len(values) >= 4 {
+				delete(from, source)
+				continue
+			}
+			maps.Copy(left, values)
+		}
+		n, limit := float64(len(left)), float64(max(crowdFloor, 3*usual))
+		share := n / float64(max(1, len(last)))
+		if n < limit || len(from) < crowdSpread {
+			return
+		}
+		out = append(out, g.score(d, rule{kind: "spread_attack", owasp: apiAuth, top: Alert}, []Signal{
+			{"many_together", 0.70, grow(n, limit/2, 2*limit) * grow(share, 0.2, 0.5), fmt.Sprintf("%s for %d different accounts in an hour from %d addresses, the busiest normal hour had %d", what, len(left), len(from), usual)},
+			{"mostly_failing", 0.45, grow(share, 0.5, 0.9), fmt.Sprintf("%.0f%% of all accounts tried in this hour", share*100)}, g.risky(d)}))
+	}
+	good := c.e.Status >= 200 && c.e.Status < 300
+	if c.secret != "" && !good && c.e.Status < 500 {
+		look("alltries|"+c.family, "tries "+c.family, "sign-in failed", func(h hit) bool { return h.bad })
+	}
+	if f, ok := g.model.FollowUps[c.route]; ok && good {
+		look("allstarted|"+c.route, "started "+c.route, "this step was started and not finished", func(h hit) bool {
+			done, ok := g.memory.closed[f.Then+"|"+h.value]
+			return !ok || done.Before(h.at)
+		})
+	}
+	return out
 }
 
 func (g *Engine) score(d Decision, r rule, signals []Signal) Decision {
@@ -424,7 +482,8 @@ func (g *Engine) remember(c call, d Decision) {
 	m.add("calls|"+c.route+"|"+c.actor, hit{at: c.at})
 	if c.secret != "" && (good || c.e.Status >= 400 && c.e.Status < 500) {
 		for _, t := range c.targets() {
-			m.add("tries|"+c.family+"|"+c.e.Source, hit{c.at, t.id, !good})
+			m.add("tries|"+c.family+"|"+c.e.Source, hit{at: c.at, value: t.id, bad: !good})
+			m.add("alltries|"+c.family, hit{c.at, t.id, !good, c.e.Source})
 			if good {
 				delete(m.trails, "fails|"+c.family+"|"+t.id)
 			} else {
@@ -451,6 +510,7 @@ func (g *Engine) remember(c call, d Decision) {
 		}
 		if f, ok := g.model.FollowUps[c.route]; ok && f.Slot == u.slot {
 			m.add("started|"+c.route+"|"+c.actor, hit{at: c.at, value: u.object.id})
+			m.add("allstarted|"+c.route, hit{at: c.at, value: u.object.id, from: c.e.Source})
 		}
 		m.closed[c.route+"|"+u.object.id] = c.at
 	}

@@ -67,6 +67,7 @@ type Model struct {
 	FollowUps      map[string]FollowUp          `json:"follow_ups"`
 	Volumes        map[string]map[string]Bounds `json:"volumes"`
 	SecretFailures map[string]int               `json:"secret_failures"`
+	Crowds         map[string]int               `json:"crowds"`
 	Contracts      map[string]Contract          `json:"contracts"`
 	Providers      map[string]Provider          `json:"providers"`
 	Edges          []Edge                       `json:"edges"`
@@ -436,8 +437,10 @@ func (g *Engine) Finish(e *capture.Event, d Decision) Decision {
 		return d
 	}
 	g.remember(c, d)
-	if n := g.exposure(plain, c); worse(n, d) {
-		d = n
+	for _, n := range append(g.spread(plain, c), g.exposure(plain, c)) {
+		if worse(n, d) {
+			d = n
+		}
 	}
 	g.mu.Unlock()
 	g.Learn(e, d)

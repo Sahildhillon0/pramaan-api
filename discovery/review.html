@@ -56,7 +56,7 @@ function draw() {
     el('td', { className: 'num' }, f.priority.toFixed(2)),
     el('td', { className: 'tag ' + f.level }, LEVEL[f.level]),
     el('td', {}, el('button', { className: 'link', onclick: () => detail(f) }, f.title), el('div', { className: 'dim' }, f.summary)),
-    el('td', {}, el('code', { className: 'tag' }, short(f.identity || f.source)), el('div', { className: 'dim' }, f.identity ? f.role : f.kind === 'possible_release' ? 'many users' : 'not signed in')),
+    el('td', {}, el('code', { className: 'tag' }, short(f.identity || f.source)), el('div', { className: 'dim' }, f.identity ? f.role : f.kind === 'possible_release' ? 'many users' : f.kind === 'spread_attack' ? 'many addresses' : 'not signed in')),
     el('td', {}, ...f.routes.map(r => el('div', {}, el('code', {}, r.route), r.label ? el('span', { className: r.label }, ' ' + r.label) : null))),
     el('td', {}, STATUS[f.status]))))
   if (!shown.length) $('rows').append(el('tr', {}, el('td', { colSpan: 6, className: 'dim' }, 'Nothing here.')))

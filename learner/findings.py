@@ -6,14 +6,18 @@ from learner.model import routes
 
 LEVELS = ["observe", "alert", "challenge", "rate_limit", "block"]
 GAP = 24 * 3600
+CROWD = 5
 SHOWN = 100
 RELEASE_SECONDS = 1800
 TITLES = {
     "object_access": "Reading other users' records", "credential_stuffing": "Trying leaked passwords", "code_guessing": "Guessing a password or code",
     "flow_flood": "Starting a step many times without finishing", "flow_abuse": "Breaking the normal order of steps", "role_abuse": "Using a staff or partner API",
     "heavy_use": "Far more calls than normal", "data_exposure": "API returned more personal data than normal",
-    "unsafe_provider": "Unsafe reply from a third party", "possible_release": "Many users changed together, possibly a new release",
+    "spread_attack": "One attack spread over many addresses", "unsafe_provider": "Unsafe reply from a third party", "possible_release": "Many users changed together, possibly a new release",
 }
+
+
+SHARED = ("possible_release", "spread_attack")
 
 
 def _seconds(d):
@@ -52,7 +56,7 @@ def group(decisions):
     rows = sorted((d for d in decisions if d["action"] != "observe"), key=lambda d: (d["time"], d["request_id"]))
     release, chains = _releases(rows), defaultdict(list)
     for d in rows:
-        key = ("possible_release", d["route"]) if d["request_id"] in release else (d["kind"], _actor(d))
+        key = ("possible_release", d["route"]) if d["request_id"] in release else (d["kind"], d["route"] if d["kind"] == "spread_attack" else _actor(d))
         runs = chains[key]
         if not runs or _seconds(d) - _seconds(runs[-1][-1]) > GAP:
             runs.append([])
@@ -91,7 +95,7 @@ def describe(kind, rows, known):
     return {
         "id": "fnd_" + hashlib.sha256((kind + rows[0]["request_id"] + _actor(rows[0])).encode()).hexdigest()[:10],
         "kind": kind, "title": TITLES[kind], "summary": _summary(kind, rows, records), "owasp": top["owasp"],
-        "identity": top["identity"] if kind != "possible_release" else "", "source": top["source"], "role": top.get("role", ""), "risk": top["risk"],
+        "identity": "" if kind in SHARED else top["identity"], "source": "" if kind == "spread_attack" else top["source"], "role": top.get("role", ""), "risk": top["risk"],
         "level": max((d["action"] for d in rows), key=LEVELS.index),
         "priority": round(top["risk"] * impact, 3),
         "impact": {"data": sensitivity, "exposure": 1.0, "spread": round(spread, 2)},
@@ -141,21 +145,33 @@ def grants(findings):
 BEFORE_LOGIN = ("credential_stuffing", "code_guessing", "flow_flood")
 
 
-def _linked(a, b):
+# a few records each, but by many accounts on one API
+def _crowded(found):
+    people = defaultdict(set)
+    for f in found:
+        if f["kind"] == "object_access" and len(f["records"]) <= 3:
+            for r in f["routes"]:
+                people[r["route"]].add(f["identity"])
+    return {r for r, who in people.items() if len(who) >= CROWD}
+
+
+def _linked(a, b, crowded=()):
     first, second = sorted((a, b), key=lambda f: f["first_seen"])
     if _seconds({"time": second["first_seen"]}) - _seconds({"time": first["last_seen"]}) > GAP:
         return False
     if a["identity"] and a["identity"] == b["identity"]:
+        return True
+    if a["kind"] == b["kind"] == "object_access" and max(len(a["records"]), len(b["records"])) <= 3 and {r["route"] for r in a["routes"]} & {r["route"] for r in b["routes"]} & set(crowded):
         return True
     # one address can be a whole office, so it only links a sign-in attack to what follows
     return a["source"] == b["source"] and any(f["kind"] in BEFORE_LOGIN and not f["identity"] for f in (a, b))
 
 
 def incidents(found):
-    found = [f for f in found if f["kind"] not in ("possible_release", "unsafe_provider") and f["status"] in ("open", "confirmed")]
-    groups = []
+    found = [f for f in found if f["kind"] not in (*SHARED, "unsafe_provider") and f["status"] in ("open", "confirmed")]
+    groups, crowded = [], _crowded(found)
     for f in sorted(found, key=lambda f: (f["first_seen"], f["id"])):
-        joined = [g for g in groups if any(_linked(f, o) for o in g)]
+        joined = [g for g in groups if any(_linked(f, o, crowded) for o in g)]
         groups = [g for g in groups if g not in joined] + [sum(joined, []) + [f]]
     out = []
     for g in groups:
@@ -167,6 +183,7 @@ def incidents(found):
             sources[s["route"]] = min(sources.get(s["route"], s["time"]), s["time"])
         steps += [{"time": t, "kind": "context", "title": "Collected the IDs", "route": r, "label": "", "owasp": "", "requests": None, "level": "observe"} for r, t in sources.items()]
         steps.sort(key=lambda s: (s["time"], s["route"]))
+        people = len({f["identity"] for f in g if f["identity"]})
         if len(steps) < 2:
             continue
         signals = {}
@@ -177,7 +194,7 @@ def incidents(found):
         for v in signals.values():
             rest *= 1 - v
         out.append({"id": "inc_" + hashlib.sha256("".join(f["id"] for f in g).encode()).hexdigest()[:10], "findings": [f["id"] for f in g],
-                    "title": " then ".join(dict.fromkeys(f["title"].lower() for f in g)).capitalize(),
+                    "title": " then ".join(dict.fromkeys(f["title"].lower() for f in g)).capitalize() + (f", {people} accounts together" if people >= CROWD else ""),
                     "risk": round(min(1 - rest, 0.999), 3), "priority": max(f["priority"] for f in g), "level": max((f["level"] for f in g), key=LEVELS.index),
                     "first_seen": g[0]["first_seen"], "last_seen": max(f["last_seen"] for f in g), "owasp": sorted({f["owasp"] for f in g}), "steps": steps})
     return sorted(out, key=lambda i: (-i["priority"], i["id"]))

@@ -29,7 +29,7 @@ export default function Findings({ can }) {
       {shown.map(f => <tr key={f.id}>
         <td className="num">{f.priority.toFixed(2)}</td><td><Tag of={f.level}>{LEVEL[f.level]}</Tag></td>
         <td><button className="link" onClick={() => setId(f.id)}>{f.title}</button><div className="dim">{f.summary}</div></td>
-        <td><Code tag>{short(f.identity || f.source)}</Code><div className="dim">{f.identity ? f.role : f.kind === 'possible_release' ? 'many users' : 'not signed in'}</div></td>
+        <td><Code tag>{short(f.identity || f.source)}</Code><div className="dim">{f.identity ? f.role : f.kind === 'possible_release' ? 'many users' : f.kind === 'spread_attack' ? 'many addresses' : 'not signed in'}</div></td>
         <td>{f.routes.map(r => <div key={r.route}><Code>{r.route}</Code> <span className={r.label}>{r.label}</span></div>)}</td><td>{STATUS[f.status]}</td>
       </tr>)}
     </Table>

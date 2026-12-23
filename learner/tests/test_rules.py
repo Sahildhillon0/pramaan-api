@@ -45,6 +45,15 @@ class Rules(unittest.TestCase):
             rows += [event(f"{i}s", f"u{i}", "POST", "/otp/send", i, body={"phone": [f"p{i}"]}), event(f"{i}v", f"u{i}", "POST", "/otp/verify", i + 1, body={"phone": [f"p{i}"], "otp": []})]
         self.assertEqual(rules.follow_ups(rows)["POST /otp/send"]["then"], "POST /otp/verify")
 
+    def test_busiest_normal_hour(self):
+        rows = []
+        for i in range(30):
+            rows += [event(f"{i}f", f"u{i}", "POST", "/login", i * 5, body={"username": [f"n{i}"], "password": []}, status=401)]
+            rows += [event(f"{i}g", f"u{i}", "POST", "/login", i * 5 + 1, body={"username": [f"n{i}"], "password": []})] if i % 3 else []
+            rows += [event(f"{i}s", f"u{i}", "POST", "/otp/send", i * 5, body={"phone": [f"p{i}"]}), event(f"{i}v", f"u{i}", "POST", "/otp/verify", i * 5 + 1, body={"phone": [f"p{i}"], "otp": []})]
+        crowds = rules.crowds(rows, rules.follow_ups(rows))
+        self.assertEqual((crowds["tries POST /login"], crowds["started POST /otp/send"]), (4, 0))
+
     def test_one_customer_does_not_open_a_staff_api(self):
         rows = [event(f"c{i}", f"u{i}", "GET", "/me", i) for i in range(40)] + [event(f"a{i}", "boss", "GET", "/admin", i, role="admin") for i in range(4)]
         rows.append(event("x", "u1", "GET", "/admin", 50))
@@ -70,6 +79,17 @@ class Incidents(unittest.TestCase):
     def test_shared_address_alone_does_not_link_users(self):
         rows = [decision(1, "role_abuse", 0, "ann", route="GET /admin"), decision(2, "heavy_use", 5, "bob", route="GET /export")]
         self.assertEqual(self.chain(rows), [])
+
+    def test_many_accounts_reading_one_record_each_are_one_incident(self):
+        read = lambda n, minute: decision(n, "object_access", minute, f"u{n}", source=f"s{n}", route="GET /accounts/{}", object_type="account", object=f"a{n}")
+        [i] = self.chain([read(n, 30 * n) for n in range(6)])
+        self.assertEqual(len(i["findings"]), 6)
+        self.assertIn("6 accounts together", i["title"])
+        self.assertEqual(self.chain([read(n, 30 * n) for n in range(3)]), [])
+
+    def test_spread_attack_is_one_finding(self):
+        found = findings.build([decision(n, "spread_attack", n, source=f"s{n}", action="alert") for n in range(9)])
+        self.assertEqual([(f["kind"], f["requests"], f["source"]) for f in found], [("spread_attack", 9, "")])
 
     def test_release_is_one_finding_and_never_an_incident(self):
         rows = [decision(n, "flow_abuse", n, f"u{n}", route="POST /confirm", action="alert", signals=("step_skipped", "maybe_release") if n > 5 else ("step_skipped",)) for n in range(9)]
