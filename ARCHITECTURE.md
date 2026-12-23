@@ -1,0 +1,213 @@
+# Architecture
+
+This document covers the parts of PramaanAPI and how they fit together. Algorithms and schemas are in [DESIGN.md](DESIGN.md); reasons for the choices are in [DECISION.md](DECISION.md).
+
+## 1. Principles
+
+1. **One inventory.** Every source feeds the same record of an API.
+2. **Small and fast inline, slower work offline.** The request path does lookups and simple arithmetic. Learning happens elsewhere.
+3. **Evidence before action.** Every finding states why it was raised.
+4. **Narrow, temporary, reversible.** No action is permanent or wider than needed.
+5. **Private from the first byte.** Values are pseudonymised before leaving the capture process.
+6. **Buildable in stages.** Each stage works without the later ones.
+
+## 2. System view
+
+```mermaid
+flowchart TB
+    subgraph Sources
+        SRC[Source code]
+        SPEC[OpenAPI specs]
+        CFG[Gateway, Kubernetes, serverless configs]
+        APK[Mobile APKs]
+    end
+
+    subgraph DataPlane[Data plane - inline]
+        CL[Clients] --> ENV[Envoy gateway]
+        ENV <-->|ext_proc| GUARD[Guard - Go]
+        ENV --> APP[Microservices]
+        APP --> EGR[Envoy egress listener]
+        EGR --> TP[Mock third-party APIs]
+        EGR <-->|ext_proc| GUARD
+    end
+
+    subgraph ControlPlane[Control plane - offline]
+        DISC[Discovery connectors]
+        REC[Reconciler]
+        LEARN[Learner]
+        CTRL[Control API]
+        UI[Dashboard]
+    end
+
+    REDIS[(Redis: hot state, streams)]
+    PG[(PostgreSQL: durable records)]
+
+    SRC --> DISC
+    SPEC --> DISC
+    CFG --> DISC
+    APK --> DISC
+    DISC --> REC
+    REC --> PG
+    GUARD -->|pseudonymised events| REDIS
+    REDIS --> REC
+    REDIS --> LEARN
+    LEARN -->|versioned snapshots| REDIS
+    REDIS --> GUARD
+    LEARN --> PG
+    CTRL <--> PG
+    CTRL -->|policy and overrides| REDIS
+    UI <--> CTRL
+```
+
+## 3. Components
+
+| Component | Responsibility | Must not | Stage |
+|---|---|---|---|
+| **Envoy** | Route traffic, call the guard, apply its answer | Contain detection logic | S0 pass-through, S2 with guard |
+| **Guard** (Go) | Resolve identity and route, extract object IDs, pseudonymise, score, decide, emit events | Query PostgreSQL inline; write raw values anywhere | S2 |
+| **Discovery connectors** (Python) | Turn one source type into standard evidence records | Decide labels | S1, S5 |
+| **Reconciler** (Python) | Merge evidence into one API record, label it, build the dependency graph | Discard conflicting evidence | S1 |
+| **Learner** (Python) | Build bindings, baselines, flows and contracts; publish snapshots | Learn from suspicious events | S2, S3 |
+| **Control API** (Python) | Inventory, findings, policy, overrides, rollback, audit | Sit in the request path | S1 onwards |
+| **Dashboard** (React) | Inventory, risk-ranked findings, enforcement console, graph | Show raw personal data | S1 onwards |
+| **Evaluation harness** | Replay labelled traffic and compute metrics | Share labels with the detector | S0 |
+
+## 4. Main flows
+
+### 4.1 Discovery
+
+```mermaid
+sequenceDiagram
+    participant S as Source
+    participant C as Connector
+    participant R as Reconciler
+    participant P as PostgreSQL
+    S->>C: Code, spec, config, APK or traffic events
+    C->>R: Evidence (method, host, path, source, location)
+    R->>R: Apply gateway rewrites and normalise path
+    R->>P: Find candidate APIs
+    R->>R: Score the match, then merge or create
+    R->>R: Recalculate labels and risk
+    R->>P: Save API, evidence and history
+```
+
+Discovery is continuous. Static sources run again when they change; traffic evidence arrives as a stream.
+
+### 4.2 Request and response
+
+```mermaid
+sequenceDiagram
+    participant U as Client
+    participant E as Envoy
+    participant G as Guard
+    participant A as Application
+    U->>E: Request
+    E->>G: Request headers (body only if the route needs it)
+    G->>G: Identify user, route and object, then score and choose action
+    alt Block, challenge or over limit
+        G-->>E: Immediate response
+        E-->>U: 403, 401 or 429
+    else Allow
+        G-->>E: Continue
+        E->>A: Forward
+        A-->>E: Response
+        E->>G: Response headers, and body for selected routes
+        G->>G: Update ownership and check exposed fields
+        G-->>E: Continue
+        E-->>U: Response
+    end
+    G--)G: Emit decision event asynchronously
+```
+
+Object ownership is updated **before** the response reaches the client on ID-issuing routes. Otherwise a fast client could use a new ID before the guard knows it is legitimate.
+
+### 4.3 Learning
+
+1. The guard publishes pseudonymised events to a Redis stream.
+2. The learner ignores suspicious events and holds the rest for a delay period.
+3. It updates bindings, baselines, flows and contracts.
+4. It publishes a new versioned snapshot.
+5. The guard loads the snapshot in the background and swaps it in atomically. The previous snapshot is kept for rollback.
+
+### 4.4 Human control
+
+An analyst can approve, shorten or cancel an action, add a temporary exception, or roll back to the previous policy. The control API validates and audits the change, then publishes it to every guard.
+
+## 5. Envoy integration
+
+Checked against Envoy's `ext_proc` documentation (a 1.41.0-dev page). Confirm again against the version pinned in S0.
+
+| Setting | Plan | Reason |
+|---|---|---|
+| Request headers | Always sent | Enough for most routing, identity and path-ID checks |
+| Request body | `BUFFERED_PARTIAL`, only for routes with IDs or codes in the body | Avoid paying for every request |
+| Response body | `BUFFERED_PARTIAL`, only for ID-issuing or sensitive JSON routes | `BUFFERED` returns an error when the body exceeds the limit |
+| `allow_mode_override` | On, with allowed modes restricted | Lets the guard choose body handling per route |
+| `message_timeout` | Set explicitly and tuned in S2 | The default is 200 ms, which is long for an inline check |
+| `failure_mode_allow` | `true` by default, `false` on selected sensitive routes | The Envoy default is fail-closed; per-route override is supported |
+| `observability_mode` | Not used on the main path | It ignores the processor's response, so it cannot enforce |
+
+Observe mode is implemented **inside the guard**: it computes and logs the full decision but always answers "continue". The path measured in observe mode is therefore the path used for enforcement.
+
+## 6. State
+
+| State | Location | If lost |
+|---|---|---|
+| APIs, evidence, findings, policies, audit | PostgreSQL | Restore from backup |
+| Ownership edges | Guard memory and Redis, with a durable copy in PostgreSQL | Reload; affected routes return to learning |
+| Rolling counters | Guard memory and Redis | Rebuild from new traffic |
+| Active actions and overrides | Redis and PostgreSQL | Reload from PostgreSQL |
+| Last raw numeric ID, for step detection | Guard memory only, short lifetime | Lost by design; never saved |
+| Pseudonymisation key | Secret store or environment, never in a database | Learned links cannot be matched; relearn |
+
+## 7. Failure behaviour
+
+| Failure | Behaviour |
+|---|---|
+| Guard slow or down | Traffic continues by default; selected routes may fail closed; a visible alert is raised |
+| Redis down | Guard uses its in-memory snapshot and active actions, and makes no new `block` decisions |
+| PostgreSQL down | Inline path is unaffected; dashboard is limited |
+| Learner down | Last good snapshot stays in use and its age is displayed |
+| Bad snapshot | Validation rejects it, or an operator rolls back |
+| Body truncated or unreadable | Missing IDs are marked "unknown", never treated as proof of abuse |
+| Decision stream full | Events go to a bounded local spool; any loss is counted and alerted |
+| Suspected mass false positive | Kill switch returns all routes to observe mode |
+
+## 8. Security of PramaanAPI itself
+
+- The guard trusts identity claims only from verified tokens. Unverified identities are marked and cannot build ownership.
+- Envoy-to-guard and internal traffic uses mutual TLS outside the single-machine lab.
+- The control API has viewer, analyst and administrator roles. Every change records actor, reason and time.
+- Parsers treat code, specs, APKs and archives as hostile input: size limits, no execution, isolated temporary folders.
+- Active reachability checks run only against an explicit list of local lab hosts.
+
+## 9. Deployment
+
+**Lab (S0-S5):** one machine using Docker Compose, containing the test application, Envoy, one guard, Redis, PostgreSQL, the Python services and the dashboard.
+
+**Production-like (S6, optional):** Kubernetes with several guards beside Envoy. Requests from one identity should reach the same guard where possible, with Redis sharing state between them. See [ISS-13](ISSUES.md#iss-13-state-across-several-guards).
+
+## 10. Performance targets
+
+These are our targets; the problem statement asks only that latency be reported.
+
+| Measure | Target |
+|---|---|
+| Added latency, header-only routes | p50 up to 2 ms, p99 up to 10 ms |
+| Added latency, routes with body inspection | p99 up to 25 ms |
+| Time for a new action to take effect | Up to 1 second |
+| Time for one-step rollback | Up to 1 second |
+
+Latency is measured by running the same load through (a) Envoy alone, (b) Envoy with the guard in observe mode, and (c) enforcement on. Hardware, load and percentiles are always reported together.
+
+## 11. What each stage adds
+
+| Stage | Architecture change |
+|---|---|
+| S0 | Test app, capture proxy (standing in for Envoy until Docker is available), privacy library, evaluation harness |
+| S1 | Connectors, reconciler, PostgreSQL, control API, basic inventory page |
+| S2 | Guard, Redis, ownership learner, findings page |
+| S3 | Flow and contract learners, egress listener with mock third party |
+| S4 | Enforcement engine, overrides, rollback, kill switch |
+| S5 | Remaining connectors, dependency graph |
+| S6 | Load tests, Akto comparison, optional multi-guard deployment |

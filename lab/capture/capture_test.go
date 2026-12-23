@@ -1,0 +1,125 @@
+package capture
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"pramaan/lab/token"
+	"pramaan/privacy"
+)
+
+var secret = []byte("test-signing-secret")
+
+func newRecorder(t *testing.T, out io.Writer) *Recorder {
+	t.Helper()
+	p, err := privacy.New("k1", bytes.Repeat([]byte{7}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Recorder{Pseudonyms: p, TokenSecret: secret, Host: "test.local", Out: out}
+}
+
+func send(t *testing.T, rec *Recorder, method, path, body, bearer, response string) *httptest.ResponseRecorder {
+	t.Helper()
+	h := rec.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got, _ := io.ReadAll(r.Body); string(got) != body {
+			t.Errorf("application received %q, want %q", got, body)
+		}
+		_, _ = io.WriteString(w, response)
+	}))
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	if bearer != "" {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func lastEvent(t *testing.T, out *bytes.Buffer) Event {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	var e Event
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &e); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestNoRawValuesAreWritten(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	bearer := token.Issue(secret, token.Claims{Subject: "usr-abc", Role: "customer"})
+	response := `{"id":"500100001001","pan":"ZZAPB1234C","person@example.com":1,"nested":[{"token":"tok-xyz-1"}]}`
+	w := send(t, rec, "POST", "/v1/accounts/500100001001/Ravi?phone=9100012345", `{"password":"hunter2-secret","otp":"482913"}`, bearer, response)
+	if w.Body.String() != response {
+		t.Fatal("the response was changed")
+	}
+	for _, raw := range []string{"500100001001", "Ravi", "9100012345", "hunter2-secret", "482913", "ZZAPB1234C", "person@example.com", "tok-xyz-1", bearer, "usr-abc"} {
+		if strings.Contains(out.String(), raw) {
+			t.Errorf("raw value %q was written", raw)
+		}
+	}
+	if e := lastEvent(t, &out); e.Path != "/v1/accounts/{integer}/{text}" || !e.Identity.Verified {
+		t.Errorf("unexpected event: path %s, verified %v", e.Path, e.Identity.Verified)
+	}
+}
+
+func TestSecretFieldsHaveNoPseudonym(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	send(t, rec, "POST", "/v2/auth/otp/verify", `{"phone":"9100012345","otp":"482913","tokenId":"a1"}`, "", `{}`)
+	for _, f := range lastEvent(t, &out).RequestFields {
+		if hasValue := len(f.Values) > 0; hasValue != (f.Path == "phone") {
+			t.Errorf("field %s: has pseudonym = %v", f.Path, hasValue)
+		}
+	}
+}
+
+func TestSameObjectLinksAcrossRequests(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	send(t, rec, "GET", "/v2/me/accounts", "", "", `{"accounts":[{"id":"500100001001"}]}`)
+	issued := lastEvent(t, &out).ResponseFields[0].Values[0]
+	send(t, rec, "GET", "/v2/accounts/500100001001", "", "", `{}`)
+	if used := lastEvent(t, &out).PathParams[0].Value; used != issued {
+		t.Fatalf("response ID %s and path ID %s do not link", issued, used)
+	}
+}
+
+func TestStepCategories(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	for _, c := range []struct{ id, want string }{{"1001", "first"}, {"1002", "+1"}, {"1002", "same"}, {"1010", "small"}, {"9999", "other"}} {
+		send(t, rec, "GET", "/v1/accounts/"+c.id, "", "", `{}`)
+		if got := lastEvent(t, &out).PathParams[0].Step; got != c.want {
+			t.Errorf("%s: got %q, want %q", c.id, got, c.want)
+		}
+	}
+}
+
+func TestForgedTokenIsUnverified(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	send(t, rec, "GET", "/v2/me/accounts", "", token.Issue([]byte("wrong"), token.Claims{Subject: "usr-abc"}), `{}`)
+	if id := lastEvent(t, &out).Identity; id.Verified || id.ID != "" || id.Kind != "unverified" {
+		t.Fatalf("forged token accepted: %+v", id)
+	}
+}
+
+func TestLargeBodiesPassThroughUnchanged(t *testing.T) {
+	var out bytes.Buffer
+	rec := newRecorder(t, &out)
+	big := `{"note":"` + strings.Repeat("x", maxInspect+5000) + `"}`
+	if w := send(t, rec, "POST", "/v2/devices/register", big, "", big); w.Body.String() != big {
+		t.Fatal("large response was changed")
+	}
+	if !lastEvent(t, &out).Truncated {
+		t.Fatal("event should be marked truncated")
+	}
+}

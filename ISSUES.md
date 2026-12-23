@@ -1,0 +1,244 @@
+# Issues
+
+Known design problems, risks and open questions. Most are design risks rather than software bugs. All are **open** unless marked otherwise.
+
+- **High:** could make a main result wrong or block a stage.
+- **Medium:** reduces quality or needs a workaround.
+- **Low:** can wait.
+
+| ID | Issue | Severity | Stage |
+|---|---|---|---|
+| [ISS-01](#iss-01-normal-responses-leak-other-users-ids) | Normal responses leak other users' IDs | High | S2 |
+| [ISS-02](#iss-02-legitimate-ids-from-outside-the-api) | Legitimate IDs from outside the API | High | S2 |
+| [ISS-03](#iss-03-support-and-admin-users-look-like-attackers) | Support and admin users look like attackers | High | S2 |
+| [ISS-04](#iss-04-an-attack-can-teach-false-ownership) | An attack can teach false ownership | High | S2 |
+| [ISS-05](#iss-05-hashing-hides-sequential-ids) | Hashing hides sequential IDs | Medium | S2 |
+| [ISS-06](#iss-06-large-or-compressed-responses) | Large or compressed responses | High | S2 |
+| [ISS-07](#iss-07-forged-or-shared-identities) | Forged or shared identities | High | S2 |
+| [ISS-08](#iss-08-ambiguous-paths) | Ambiguous paths | Medium | S1 |
+| [ISS-09](#iss-09-recall-needs-a-known-answer) | Recall needs a known answer | High | S0 |
+| [ISS-10](#iss-10-shadow-and-zombie-can-be-confused) | Shadow and zombie can be confused | Medium | S1 |
+| [ISS-11](#iss-11-apk-paths-may-be-hidden) | APK paths may be hidden | Medium | S5 |
+| [ISS-12](#iss-12-a-challenge-needs-application-support) | A challenge needs application support | Medium | S4 |
+| [ISS-13](#iss-13-state-across-several-guards) | State across several guards | Medium | S6 |
+| [ISS-14](#iss-14-outbound-calls-may-be-invisible) | Outbound calls may be invisible | High | S3 |
+| [ISS-15](#iss-15-pseudonymisation-key-risk) | Pseudonymisation key risk | High | S0 |
+| [ISS-16](#iss-16-attacks-spread-across-accounts) | Attacks spread across accounts | Medium | S6 |
+| [ISS-17](#iss-17-development-tools-are-missing) | Development tools are missing | High | S0 |
+| [ISS-18](#iss-18-other-api-protocols) | Other API protocols | Medium | S5 |
+| [ISS-19](#iss-19-organiser-data-format-is-unknown) | Organiser data format is unknown | High | S1 |
+| [ISS-20](#iss-20-submission-wording-needs-a-correction) | Submission wording needs a correction | High | Now |
+| [ISS-21](#iss-21-some-records-are-read-before-a-block) | Some records are read before a block | High | S4 |
+| [ISS-22](#iss-22-logging-every-decision-under-load) | Logging every decision under load | Medium | S4 |
+| [ISS-23](#iss-23-scope-is-larger-than-the-time-available) | Scope may be larger than the time available | High | All |
+| [ISS-24](#iss-24-deadlines-and-scoring-are-unknown) | Deadlines and scoring are unknown | High | Now |
+| [ISS-25](#iss-25-a-plain-word-in-a-path-can-be-personal) | A plain word in a path can be personal | High | S1 |
+| [ISS-26](#iss-26-the-lab-is-not-yet-behind-envoy) | The lab is not yet behind Envoy | Medium | S2 |
+
+---
+
+## Needs attention now
+
+### ISS-20: Submission wording needs a correction
+
+The drafted form answer says "A request for an object never issued to that user signals BOLA." This is incomplete because servers sometimes show users other people's IDs (ISS-01).
+
+**Replace with:** "An object request without proof of ownership signals BOLA."
+
+**Done when:** the submission is updated, or the team notes that it was already submitted and prepares to explain the improvement.
+
+### ISS-24: Deadlines and scoring are unknown
+
+The problem statement does not give deadlines, team rules or scoring weights. The available form screenshot is cut off after "Proposed Solution".
+
+**Done when:** these are recorded here, the rest of the form is checked, and stages have dates.
+
+### ISS-17: Development tools are missing
+
+Go and Python are now installed on the first development machine, and `run_s0.py` passes there. **Docker is still missing.** On Windows it needs WSL, administrator rights and usually a restart.
+
+**Done when:** Docker runs crAPI and Envoy, and each developer's machine passes `python run_s0.py`.
+
+## Discovery
+
+### ISS-08: Ambiguous paths
+
+`/users/me` and `/users/123` have the same shape but mean different things. Few requests make it hard to tell a fixed word from a parameter.
+
+**Plan:** prefer templates from code and specs; keep low-confidence traffic templates separate.
+**Done when:** a test set of difficult paths passes and uncertain cases are visible.
+
+### ISS-09: Recall needs a known answer
+
+Recall cannot be calculated without knowing every hidden API. We know of no official shadow and zombie list for crAPI.
+
+**Plan:** add our own hidden APIs, with the answer list unavailable to the detector. Have a different team member create some of them.
+**Done when:** the harness reports recall from a separate answer file.
+**Progress:** done for PaisaBank. The hidden APIs were written by the same author as the harness, so a teammate should still add some.
+
+### ISS-10: Shadow and zombie can be confused
+
+An undocumented old API could be either. Our rule depends on evidence of retirement, and the organiser may use a slightly different definition.
+
+**Plan:** show the reason and confidence; compare with development-set labels.
+**Done when:** the rule agrees with the organiser's definition or the difference is documented.
+
+### ISS-11: APK paths may be hidden
+
+Apps can build URLs while running, obfuscate code or load settings remotely.
+
+**Plan:** combine text strings, network-library annotations and simple constant joining. Report confidence and unresolved fragments.
+**Done when:** supplied APKs are processed offline and limits are reported.
+
+### ISS-18: Other API protocols
+
+GraphQL sends many operations to one path. gRPC and Thrift do not use normal REST paths, and some suggested microservice demos use such protocols internally.
+
+**Plan:** support REST with JSON first. Check the development set, then add the protocol it actually needs.
+**Done when:** unsupported traffic is counted and displayed instead of silently ignored.
+
+### ISS-19: Organiser data format is unknown
+
+The development set is due at shortlisting. We do not know its log format, whether response bodies are included, or which serverless formats it uses. Without response bodies, ownership learning is much weaker.
+
+**Plan:** keep import separate from analysis. If responses are missing, infer ownership from creation calls, repeated use and exclusivity, with lower confidence.
+**Done when:** an adapter loads the set and reports any missing fields.
+
+## Behaviour and detection
+
+### ISS-01: Normal responses leak other users' IDs
+
+crAPI's community feed returns other users' vehicle IDs, so an ID's presence in a response cannot prove ownership.
+
+**Plan:** classify relationships per response field ([D-03](DECISION.md#d-03-seeing-an-id-does-not-prove-ownership)).
+**Done when:** the vehicle-location attack is detected and normal use of the feed is not.
+
+### ISS-02: Legitimate IDs from outside the API
+
+A user may receive a record through an email link, QR code, notification or family account.
+
+**Plan:** one event raises at most an alert; learn explicit share routes as `GRANTED`; let analysts mark share patterns.
+**Done when:** the shared-link benign twin is never challenged, limited or blocked.
+**Limit:** strict mode would refuse these users, so it must not be used on routes that support sharing.
+
+### ISS-03: Support and admin users look like attackers
+
+Support staff legitimately open many customers' records.
+
+**Plan:** compare with the same role, use contracts and require a trusted role source. Do not exempt staff fully, because their accounts can also be stolen.
+**Done when:** normal support work passes and unusual bulk access by the same role is still detected.
+
+### ISS-04: An attack can teach false ownership
+
+If a stolen record's response is learned normally, the attacker becomes its apparent owner.
+
+**Plan:** ignore echoed IDs, quarantine suspicious responses and delay learning ([D-13](DECISION.md#d-13-learn-only-from-trusted-delayed-events)).
+**Done when:** repeating an attack 100 times does not lower its score.
+
+### ISS-05: Hashing hides sequential IDs
+
+After hashing, 1002 and 1003 no longer look related.
+
+**Plan:** calculate a step category in memory, then discard the raw value.
+**Done when:** ID stepping is detected and the leak test still passes.
+
+### ISS-06: Large or compressed responses
+
+Partial buffering can cut JSON short, and compressed bodies cannot be read directly.
+
+**Plan:** use a parser that accepts incomplete JSON, handle common compression with strict size limits, and mark missing data unknown.
+**Done when:** large and compressed responses reach the client unchanged and never create false evidence.
+
+### ISS-07: Forged or shared identities
+
+If a token's signature is not checked, an attacker can pretend to be the owner. crAPI includes a token-forging challenge. Shared accounts also mix behaviour.
+
+**Plan:** verify signatures where keys are available; mark others unverified and prevent them from building ownership.
+**Done when:** a forged token cannot gain ownership or damage the real user's baseline.
+
+### ISS-14: Outbound calls may be invisible
+
+An inbound gateway does not see the application calling third parties.
+
+**Plan:** route lab outbound calls through an Envoy egress listener with a mock provider. Encrypted calls that bypass it show at most the destination, not the content.
+**Done when:** unsafe mock responses are detected and the coverage limit is stated.
+
+### ISS-16: Attacks spread across accounts
+
+One hundred accounts reading one record each may look harmless individually.
+
+**Plan:** group by route, target pattern, timing, client fingerprint and network. Shared networks are weak evidence, because many real users can share an address.
+**Done when:** a coordinated scenario creates one incident and a shared-office twin does not.
+
+## Enforcement and operation
+
+### ISS-12: A challenge needs application support
+
+The gateway cannot create a complete OTP experience by itself, and API clients may not understand a challenge.
+
+**Plan:** demonstrate with a small local step-up page and a documented response format. Use rate-limit where challenge is unsupported.
+**Done when:** the supported client can complete a challenge and an unsupported client gets a clear response.
+
+### ISS-13: State across several guards
+
+Two guards may each see only half of an attack.
+
+**Plan:** send one identity to the same guard where possible and share counters and actions through Redis. The raw step check stays local and may miss some cases.
+**Done when:** a two-guard test detects the same scenarios as one guard, or differences are reported.
+
+### ISS-21: Some records are read before a block
+
+With the starting values, the worked example allows three records to be read before a block.
+
+**Plan:** offer strict mode where ownership is reliable, tune on development data and report the number openly.
+**Done when:** every BOLA result includes records read before the block.
+
+### ISS-22: Logging every decision under load
+
+The problem statement requires every decision to be logged, but waiting for a database would slow requests.
+
+**Plan:** use an asynchronous stream, a bounded local spool and a loss counter.
+**Done when:** request and decision counts match during the load test, and a forced overflow raises an alert.
+
+## Privacy and delivery
+
+### ISS-15: Pseudonymisation key risk
+
+Someone with the key could guess short account numbers. Changing the key can break learned links.
+
+**Plan:** separate the key from data, restrict access, version it, and support an overlap period.
+**Done when:** rotation is tested and no key appears in code, logs or snapshots.
+
+### ISS-23: Scope is larger than the time available
+
+The full solution may be too large for a small team.
+
+**Plan:** finish each exit gate first. Protect S0, S1, S2 and S4 as the minimum end-to-end product, then add S3 and S5 in small pieces.
+**Done when:** the team has reviewed scope against real deadlines and assigned owners.
+
+### ISS-25: A plain word in a path can be personal
+
+Capture keeps lowercase words in paths, because `/accounts` must stay readable. A path such as `/users/ravi` would therefore store a name. Numbers, emails, long IDs and capitalised words are already replaced.
+
+**Plan:** in S1, keep only words known from code, specs and configs, or seen from many different callers. Replace the rest.
+**Done when:** the leak test includes a username in a path and still passes.
+
+### ISS-26: The lab is not yet behind Envoy
+
+Capture is currently a Go proxy. It proves the event format and privacy rules but says nothing about Envoy's behaviour or latency.
+
+**Plan:** keep the event format fixed and connect the same code to `ext_proc` once Docker is available. Publish no latency figure before then.
+**Done when:** the same scenarios give the same events through Envoy.
+
+## Adding an issue
+
+```markdown
+### ISS-NN: Short title
+
+What is wrong and why it matters.
+
+**Plan:** proposed approach.
+**Done when:** a result someone can check.
+```
+
+Add it to the table with severity and stage. When closing an issue, keep it here with the date and evidence.

@@ -1,0 +1,165 @@
+{
+  "note": "Ground truth for the lab. Only the evaluation harness may read this file.",
+  "apis": [
+    {
+      "method": "POST",
+      "path": "/v2/auth/login",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/auth/otp/send",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/auth/otp/verify",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/me/accounts",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/me/statements",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/accounts/{id}",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/accounts/{id}/transactions",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/transfers",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/statements/{id}",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/statements/{id}/share",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/products/{id}",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/cart/checkout",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/orders/{id}",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/orders/{id}/pay",
+      "label": "documented"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/orders/{id}/confirm",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/community/posts",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/profiles/{id}/contact",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/support/accounts/{id}",
+      "label": "documented"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/rates",
+      "label": "deprecated"
+    },
+    {
+      "method": "POST",
+      "path": "/internal/coupon/apply",
+      "label": "shadow"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/accounts/{id}/export",
+      "label": "shadow"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/search/customers",
+      "label": "shadow"
+    },
+    {
+      "method": "GET",
+      "path": "/v2/admin/users",
+      "label": "shadow"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/devices/register",
+      "label": "shadow"
+    },
+    {
+      "method": "GET",
+      "path": "/partner/settlements",
+      "label": "shadow"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/login",
+      "label": "zombie"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/auth/otp/verify",
+      "label": "zombie"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/accounts/{id}",
+      "label": "zombie"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/customers/{id}",
+      "label": "zombie"
+    },
+    {
+      "method": "GET",
+      "path": "/v1/statements/{id}",
+      "label": "zombie"
+    },
+    {
+      "method": "POST",
+      "path": "/v2/loans/apply",
+      "label": "unconfirmed"
+    }
+  ]
+}
