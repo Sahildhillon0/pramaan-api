@@ -66,11 +66,13 @@ def score_detection(events, labels, decisions):
 
 def score_discovery(answers, inventory):
     truth = {(a["method"], normalise(a["path"])): a["label"] for a in answers}
-    given = {(a["method"], normalise(a["path"])): a["label"] for a in inventory}
+    given = {}
+    for a in inventory:
+        given.setdefault((a["method"], normalise(a["path"])), set()).add(a["label"])
     result = {}
     for label in ("shadow", "zombie"):
         real = {k for k, v in truth.items() if v == label}
-        claimed = {k for k, v in given.items() if v == label}
+        claimed = {k for k, v in given.items() if label in v}
         result[label] = {
             "hidden": len(real),
             "correct": len(real & claimed),

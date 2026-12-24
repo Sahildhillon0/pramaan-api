@@ -6,7 +6,7 @@ PramaanAPI finds every API an organisation runs, learns who legitimately owns wh
 
 It is a proposed solution for **PS-03: API Discovery and Runtime Abuse Defence**, Cyber Security Innovation Challenge 2.0. "Pramaan" means proof: the system looks for proof that a user was given access to a record.
 
-> **Status: all stages, S0 to S6, are complete.** On 11 attacks it had never seen, the detector found 10 and disrupted none of 1,049 normal requests. Attackers still read about half the records. Two weaknesses it showed have since been fixed, and a new unseen set is needed to score those fixes fairly ([final evaluation](docs/EVALUATION.md)). PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects ten types of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
+> **Status: all stages, S0 to S6, are complete.** On 11 attacks it had never seen, the detector found 10 and disrupted none of 1,049 normal requests. Attackers still read about half the records. Two weaknesses it showed have since been fixed, and a new unseen set is needed to score those fixes fairly ([final evaluation](docs/EVALUATION.md)). PramaanAPI builds one labelled API inventory from code, specifications, gateway and Kubernetes files, serverless definitions, Android apps and traffic. It learns who owns which record and how the app is normally used, detects eleven kinds of abuse live behind Envoy, and can challenge, slow or block the attacker. **Every API starts in watch mode**; an administrator turns enforcement on for one API at a time. Unless marked as measured, numbers in these documents are targets or starting values.
 
 ## The problem in one example
 
@@ -171,7 +171,7 @@ python -m discovery serve --run runs/s2/live       open the inventory and the fi
 
 The findings page explains each suspected attack, shows its timeline, and lets you mark it as a real attack, a false alarm or allowed access. To learn from allowed access, run `python -m learner --reviewed runs/s2/live`.
 
-- **BOLA:** all 5 single-attack BOLA scenarios are detected. In four of them, 2 records are read before the block level. The slow attack using IDs from the community feed reaches rate-limit but never block, so all 10 records could still be read.
+- **BOLA:** all 5 single-attack BOLA scenarios are detected. In four of them, 2 records are read before the block level. The slow attack using IDs from the community feed reaches rate-limit but never block, so all 10 records could still be read at this stage; with enforcement in S4 it is 4.
 - **crAPI:** all 3 requests using vehicle IDs taken from the feed were flagged, starting with the first. None of 173 normal requests raised an alert.
 
 | Latency at 300 requests a second, all S3 detectors on | p50 | p95 | p99 |
@@ -300,6 +300,15 @@ python run_demo.py         the whole demo from an empty database
 - **Akto:** both find 33 of 33 APIs from the same traffic. Akto's attack detection was not tested, so this is not a claim to be better at it.
 
 Test conditions and all known failures are in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+### Recorded traffic and outside answer lists
+
+```text
+go run ./cmd/capture -har traffic.har -claims -host api.example -out runs/file/input
+python -m eval --answers answers.json --inventory runs/s1/output/inventory.json
+```
+
+The first command reads a recorded traffic file (HAR) instead of live traffic. Nothing is sent anywhere, and names, numbers, tokens and addresses are replaced by pseudonyms as they are read. `-claims` reads the user from each token without a key, which is right only for recorded traffic that the app already checked. With `-model` it also writes a decision for every request. The second command prints how many hidden APIs an inventory found, and its precision, against any list of known APIs.
 
 ### crAPI behind Envoy
 

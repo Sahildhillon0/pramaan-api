@@ -59,6 +59,10 @@ func TestBadPolicyKeepsTheLastGoodOne(t *testing.T) {
 	if _, v := r.policy(`{"seq":4,`); v != 3 {
 		t.Errorf("half a message gave version %d", v)
 	}
+	r.policy(`{"seq":5,"kill":true,"policy":{"version":3}}`)
+	if kill, _ := r.policy(`{"seq":6,`); !kill {
+		t.Error("half a message turned the kill switch off")
+	}
 }
 
 func TestModelsAreChecked(t *testing.T) {

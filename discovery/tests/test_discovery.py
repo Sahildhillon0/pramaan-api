@@ -206,5 +206,21 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.count(), 1)
 
 
+class Probes(unittest.TestCase):
+    def event(self, path, status, query=()):
+        return {"method": "GET", "path": path, "host": "API.bank.local:443", "time": "2026-01-05T10:00:00Z", "status": status, "auth": "none",
+                "identity": {"id": "", "kind": "anonymous"}, "source": "s1", "query": list(query)}
+
+    def test_a_refused_probe_is_not_a_shadow_api(self):
+        from discovery import traffic
+        from discovery.label import label
+        from discovery.reconcile import reconcile
+        rows = traffic.scan([self.event("/wp-admin", 401), self.event("/v9/export", 200, [{"name": "1", "class": "integer", "value": "k1.x"}])])
+        self.assertEqual({r["host"] for r in rows}, {"api.bank.local"})
+        apis, _, _ = reconcile(rows)
+        labels = {a["path"]: a["label"] for a in label(apis, {}, [])}
+        self.assertEqual(labels, {"/wp-admin": "unconfirmed", "/v9/export": "shadow"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ Measured on 23 and 24 December 2026 with `python run_s6.py`; the Akto part used 
 
 - **Attacks the detector had never seen:** 10 of 11 detected on the first and only scoring, with no normal request disrupted out of 1,049.
 - **Stopping is weaker than detecting:** in those attacks, 49 of 99 private records were still read with enforcement on.
-- **Added delay:** about 0.6 ms at p50 and 0.6 to 1.4 ms at p99, up to 3,000 requests a second. An earlier run showed 2.8 ms at p99 for the lowest rate, so short tests on a laptop vary.
+- **Added delay:** about 0.6 ms at p50 and 0.5 to 1.5 ms at p99, up to 3,000 requests a second. An earlier run showed 2.8 ms at p99 for the lowest rate, so short tests on a laptop vary.
 - **Against Akto:** a tie on finding APIs from traffic, 33 of 33 each. Akto's attack detection was not tested.
 
 Everything here uses synthetic people in an app we wrote. It shows how the design behaves, not how accurate it would be in a real bank.
@@ -102,15 +102,36 @@ The load tool, Envoy, guard and app shared one Windows laptop with 16 processors
 
 | Requests a second | Envoy alone p50 / p99 | With the guard p50 / p99 | Failed |
 |---|---|---|---|
-| 300 | 0.46 / 0.88 ms | 0.92 / 1.47 ms | 0 of 1,200 |
-| 1,000 | 0.33 / 0.52 ms | 0.90 / 1.44 ms | 0 of 4,000 |
-| 3,000 | 0.31 / 0.46 ms | 0.89 / 1.81 ms | 0 of 12,000 |
+| 300 | 0.45 / 0.91 ms | 0.97 / 1.41 ms | 0 of 1,200 |
+| 1,000 | 0.35 / 0.66 ms | 0.96 / 2.03 ms | 0 of 4,000 |
+| 3,000 | 0.32 / 0.57 ms | 0.98 / 2.04 ms | 0 of 12,000 |
 
 - **Log under load:** every request had one logged decision.
-- **Guard killed at 1,000 requests a second:** traffic continued. Between 7 and 21 decisions were lost in seventeen tries.
-- **Two guards:** the same result as one guard when each user always reaches the same guard. With random routing, attackers read 44 records instead of 27 and 20 normal requests were refused, so routing by user is **required**.
+- **Guard killed at 1,000 requests a second:** traffic continued. The three saved tries lost 16, 18 and 19 decisions; across all tries during development the range was 7 to 21.
+- **Two guards:** the same result as one guard when each user always reaches the same guard. With random routing, attackers read 43 records instead of 27 and 19 normal requests were refused, so routing by user is **required**.
 - **Database stopped:** the final rerun found that the control service could take over 10 seconds to say its database was down. Requests to the app were not affected. Waiting callers now share one failure instead of each trying again.
 - **Privacy:** no planted name, number, password or token was found in any output of any set.
+
+## Code review after the scores
+
+On 24 December 2026 the whole code base was reviewed and the faults below were fixed. None of the fixes was chosen by looking at an attack set. Every set was scored again afterwards and **every score is unchanged**, so the tables above still hold.
+
+| Fault found | Fix |
+|---|---|
+| A control message that could not be read turned the kill switch off | The kill switch keeps its last readable value |
+| An attacker's own successful sign-in, with a victim's ID added to the body, cleared the victim's count of wrong codes | Only a request about one account can clear that count |
+| A very large body of IDs made the guard slow and grow | At most 64 IDs are judged in one request |
+| A useless `Authorization` header hid a valid partner key, and `bearer` in small letters was not read | The key is still read, and the scheme is read in any case |
+| A cut-off request body made a user's ownership proofs count as incomplete for good | Only a cut-off answer does that |
+| A probe answered with 401, 403 or an error became a shadow API | It is labelled unconfirmed until one request is really answered |
+| Two inventory entries for one API could hide a wrong label from the precision score | Every entry is scored |
+| One specification that could not be read stopped the whole scan | It is reported as a gap |
+
+Faults found and **not** fixed are listed as [ISS-41](../ISSUES.md#iss-41-faults-found-in-review-and-not-fixed).
+
+## Recorded traffic
+
+`cmd/capture -har` reads a recorded traffic file (HAR) instead of live traffic, and can judge it with a trained model. The same 1,584 development requests gave the same events and the same decisions both ways: 16 of 17 attacks in the built-in lab, with or without the file. The seventeenth is the unsafe third-party reply, which is found from outgoing calls and those are not in the file. If a file has no client addresses, checks that count by address see one address; the command says so.
 
 ## Compared with Akto
 

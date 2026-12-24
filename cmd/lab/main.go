@@ -177,7 +177,10 @@ func run(set, out, private, vocab, rewrites, model, control string, seed, choice
 	egress := httptest.NewServer(outside.Wrap(provider(users, set)))
 	defer egress.Close()
 	bank.Egress = egress.URL
-	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
+	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(target)
+		r.Out.Header["X-Forwarded-For"] = r.In.Header["X-Forwarded-For"]
+	}}
 	gateway := httptest.NewServer(recorder.Wrap(proxy))
 	defer gateway.Close()
 

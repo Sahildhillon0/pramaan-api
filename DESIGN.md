@@ -263,7 +263,7 @@ An attacker controlling many accounts could imitate a release and stay at `alert
 
 ### 4.9 Safe learning
 
-Only low-risk events are learned, after a delay (24 hours by default, shortened for lab replays). Anything later linked to an incident is removed first. Snapshots are versioned and reversible.
+Only low-risk events are learned. Training is a separate offline step that a person starts, and it skips every request the guard scored at alert level or above. Learning after a fixed delay is not built ([ISS-04](ISSUES.md#iss-04-an-attack-can-teach-false-ownership)).
 
 ## 5. Detection
 

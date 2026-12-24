@@ -41,6 +41,7 @@ export default function Inventory({ can }) {
       <p><Tag of={open.label} />, confidence {Math.round(open.confidence * 100)}%, owner {open.owner}, {open.exposure}</p>
       <h2>Why this label</h2><ul>{open.reasons.map(r => <li key={r}>{r}</li>)}</ul>
       {open.findings.length > 0 && <><h2>Problems</h2><ul>{open.findings.map(r => <li key={r}>{r}</li>)}</ul></>}
+      {open.owasp?.length > 0 && <p className="dim">{open.owasp.join(', ')}</p>}
       {open.sensitive.length > 0 && <><h2>Personal data seen</h2><ul>{open.sensitive.map(s => <li key={s.type + s.where}>{s.type} in {s.where} ({s.matches} of {s.values} values)</li>)}</ul></>}
       <h2>Evidence</h2>
       {open.evidence.map((e, i) => <div className="row bar" key={e.id}><span>{e.source}: <Code>{e.path}</Code><div className="dim">{e.location}, match {e.score}</div></span>{i > 0 && can('analyst') && <button onClick={() => decide('/undo', e.id, open.id)}>Not the same API</button>}</div>)}

@@ -143,6 +143,7 @@ var reVersion = regexp.MustCompile(`^m-[0-9a-f]{4,64}$`)
 func (l *Link) accept(data []byte) {
 	var c guard.Control
 	err := json.Unmarshal(data, &c)
+	readable := err == nil
 	if err == nil {
 		err = c.Check()
 	}
@@ -153,7 +154,9 @@ func (l *Link) accept(data []byte) {
 	if err != nil {
 		// a kill switch must work even if the rest of the message is bad
 		l.refused = "policy refused, the last good one stays: " + err.Error()
-		l.good.Kill, l.good.Seq = c.Kill, c.Seq
+		if readable {
+			l.good.Kill, l.good.Seq = c.Kill, c.Seq
+		}
 		c = l.good
 	}
 	l.apply(c)

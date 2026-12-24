@@ -94,3 +94,26 @@ func (k KeySet) Verify(raw string) (Claims, error) {
 	}
 	return Claims{Subject: body.Sub, Role: body.Role, AuthTime: int64(body.Auth)}, nil
 }
+
+// for recorded traffic only: the app already checked these tokens, and no key is at hand
+type Recorded struct{}
+
+func (Recorded) Verify(raw string) (Claims, error) {
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		if len(raw) < 16 {
+			return Claims{}, errInvalid
+		}
+		return Claims{Subject: "token:" + raw}, nil
+	}
+	var body struct {
+		Sub  any
+		Role string
+		Auth float64 `json:"auth_time"`
+	}
+	data, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil || json.Unmarshal(data, &body) != nil || body.Sub == nil || body.Sub == "" {
+		return Claims{}, errInvalid
+	}
+	return Claims{Subject: fmt.Sprint(body.Sub), Role: body.Role, AuthTime: int64(body.Auth)}, nil
+}

@@ -48,6 +48,7 @@ Known design problems, risks and open questions. Most are design risks rather th
 | [ISS-38](#iss-38-some-routes-exist-only-while-an-app-runs) | Some routes exist only while an app runs | Medium | S6 |
 | [ISS-39](#iss-39-records-with-no-known-owner-are-only-reported) | Records with no known owner are only reported | High | After S6 |
 | [ISS-40](#iss-40-a-stolen-partner-key-is-not-noticed) | A stolen partner key is not noticed | High | After S6 |
+| [ISS-41](#iss-41-faults-found-in-review-and-not-fixed) | Faults found in review and not fixed | High | After S6 |
 
 ---
 
@@ -119,6 +120,7 @@ The development set is due at shortlisting. We do not know its log format, wheth
 
 **Plan:** keep import separate from analysis. If responses are missing, infer ownership from creation calls, repeated use and exclusivity, with lower confidence.
 **Done when:** an adapter loads the set and reports any missing fields.
+**Progress on 24 December 2026:** `cmd/capture -har` reads a HAR file, reports requests without a client address, and can read users from tokens when no key is supplied (`-claims`). `python -m eval --answers FILE --inventory FILE` scores an inventory against any answer list. Other log formats still need an adapter, and the organiser's format is still unknown.
 
 ## Behaviour and detection
 
@@ -211,7 +213,7 @@ Two guards may each see only half of an attack.
 
 **Plan:** send one identity to the same guard where possible and share counters and actions through Redis. The raw step check stays local and may miss some cases.
 **Done when:** a two-guard test detects the same scenarios as one guard, or differences are reported.
-**Closed on 24 December 2026:** with each user always sent to the same guard, two guards match one exactly. With random routing they detect the same attacks, but 44 records are read instead of 27 and 20 normal requests are refused. Counters are not shared, so routing by user is required.
+**Closed on 24 December 2026:** with each user always sent to the same guard, two guards match one exactly. With random routing they detect the same attacks, but 43 records are read instead of 27 and 19 normal requests are refused. Counters are not shared, so routing by user is required.
 
 ### ISS-21: Some records are read before a block
 
@@ -378,6 +380,25 @@ A partner is known only by its key. Someone who steals the key and calls the par
 - With normal enforcement a slow thief can keep reading (12 of 12 requests), and bulk use is slowed at the thief's address only (41 of 90). In strict mode nothing is read, but a partner that moves is refused too, until someone adds an exemption or allows the address and trains again.
 - A thief inside the partner's own network, or a partner without fixed addresses, is not noticed.
 - A key needs at least 10 normal calls in training before it is watched.
+
+### ISS-41: Faults found in review and not fixed
+
+A review of all the code on 24 December 2026 found these. Each one is real and none is fixed yet.
+
+- **Bodies the guard cannot read.** A sign-in sent as a form and not as JSON, or with more than 1 MB of padding in front, is not inspected, so password and code guessing there is not counted.
+- **Many requests at once.** Counters are updated when a request finishes. Several hundred guesses sent at the same moment all pass before the first one is counted.
+- **Five accounts working together** on a quiet API look like a new release and hold the action at alert ([ISS-31](#iss-31-many-accounts-can-imitate-a-release)).
+- **A value a user saved themselves** can be learned as their own. If an app lets a user store another person's record ID and shows it back to them, the guard may take that ID as theirs.
+- **Very busy APIs.** Only the last 2,000 requests of a counter are kept, so a volume limit above that can never be reached.
+- **IDs that are words** such as `/users/alice`, and numbers under names such as `accountID`, are not followed, so reading other people's records through them is not detected.
+- **A path word used by five callers is written as it is** to `words.jsonl`. If that word is a username, it is personal data ([ISS-25](#iss-25-a-plain-word-in-a-path-can-be-personal)).
+- **Client address.** The lab trusts one proxy in front of Envoy. Without that proxy a client could choose its own address in `X-Forwarded-For`.
+- **Inventory.** An undocumented fixed path such as `/accounts/export` can be merged into a documented `/accounts/{id}` when both belong to one service. A serverless function with sign-in set once for the whole provider is reported as deployed without sign-in.
+- **Findings.** A finding marked as a false alarm stays closed while the same user carries on within 24 hours.
+- **Scoring.** "Records read before a block" counts up to the first block only. An attack that goes on after the block ends would be undercounted. None of our scenarios does that.
+
+**Plan:** the first two matter most for stopping guessing attacks. Count a request when it starts, and read form bodies.
+**Done when:** each point has a test that fails today and passes after the fix.
 
 ## Adding an issue
 

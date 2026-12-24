@@ -518,9 +518,13 @@ func (g *Engine) remember(c call, d Decision) {
 		m.add("places|"+c.e.Identity.ID, hit{at: c.at, value: c.e.Source})
 	}
 	if c.secret != "" && (good || c.e.Status >= 400 && c.e.Status < 500) {
-		for _, t := range c.targets() {
+		targets := c.targets()
+		for _, t := range targets {
 			m.add("tries|"+c.family+"|"+c.e.Source, hit{at: c.at, value: t.id, bad: !good})
 			m.add("alltries|"+c.family, hit{c.at, t.id, !good, c.e.Source})
+			if good && len(targets) > 1 {
+				continue
+			}
 			if good {
 				delete(m.trails, "fails|"+c.family+"|"+t.id)
 			} else {

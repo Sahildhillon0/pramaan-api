@@ -1,22 +1,22 @@
 {
-  "after_commit": "aa10810",
+  "after_commit": "98d0fd4",
   "crash": {
     "rate": 1000,
     "runs": [
       {
-        "answered_after": 1602,
-        "answered_before": 2398,
-        "lost": 12
+        "answered_after": 1215,
+        "answered_before": 2785,
+        "lost": 16
       },
       {
-        "answered_after": 1468,
-        "answered_before": 2532,
-        "lost": 11
+        "answered_after": 1264,
+        "answered_before": 2736,
+        "lost": 19
       },
       {
-        "answered_after": 1373,
-        "answered_before": 2627,
-        "lost": 17
+        "answered_after": 1135,
+        "answered_before": 2865,
+        "lost": 18
       }
     ]
   },
@@ -46,18 +46,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.46,
-        "p95_ms": 0.629,
-        "p99_ms": 0.88,
+        "p50_ms": 0.452,
+        "p95_ms": 0.67,
+        "p99_ms": 0.907,
         "requests": 1200
       },
       "rate": 300,
       "warmup_each": 300,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.923,
-        "p95_ms": 1.077,
-        "p99_ms": 1.467,
+        "p50_ms": 0.97,
+        "p95_ms": 1.181,
+        "p99_ms": 1.414,
         "requests": 1200
       }
     },
@@ -65,18 +65,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.326,
-        "p95_ms": 0.388,
-        "p99_ms": 0.519,
+        "p50_ms": 0.347,
+        "p95_ms": 0.46,
+        "p99_ms": 0.66,
         "requests": 4000
       },
       "rate": 1000,
       "warmup_each": 1000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.901,
-        "p95_ms": 1.058,
-        "p99_ms": 1.44,
+        "p50_ms": 0.958,
+        "p95_ms": 1.491,
+        "p99_ms": 2.027,
         "requests": 4000
       }
     },
@@ -84,18 +84,18 @@
       "cpus": 16,
       "envoy_alone": {
         "failed": 0,
-        "p50_ms": 0.31,
-        "p95_ms": 0.364,
-        "p99_ms": 0.455,
+        "p50_ms": 0.319,
+        "p95_ms": 0.406,
+        "p99_ms": 0.57,
         "requests": 12000
       },
       "rate": 3000,
       "warmup_each": 3000,
       "with_guard": {
         "failed": 0,
-        "p50_ms": 0.894,
-        "p95_ms": 1.479,
-        "p99_ms": 1.806,
+        "p50_ms": 0.985,
+        "p95_ms": 1.627,
+        "p99_ms": 2.043,
         "requests": 12000
       }
     }

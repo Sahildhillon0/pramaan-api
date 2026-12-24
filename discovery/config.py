@@ -474,7 +474,7 @@ def scan(roots):
                     _compose(doc, out, where, maps)
             except (AttributeError, TypeError, KeyError, IndexError, ValueError) as e:
                 out.gaps.append(f"{where}: unexpected structure ({type(e).__name__})")
-    values = {k: v.split(":")[0] for m in maps.values() for k, v in m.items()}
+    values = {k: v.split("://")[-1].split("/")[0].split(":")[0] for m in maps.values() for k, v in m.items()}
     for text, where in later:
         _nginx(text, out, where, values)
     _finish(out, maps)

@@ -86,6 +86,7 @@ type Event struct {
 	Content        string   `json:"content,omitempty"`
 	Refused        bool     `json:"refused,omitempty"`
 	Via            string   `json:"via,omitempty"`
+	CutRequest     bool     `json:"-"`
 }
 
 func (e *Event) Refuse(r *Refusal) {
@@ -97,6 +98,8 @@ type Recorder struct {
 	Tokens     identity.Verifier
 	Judge      func(*Event) (*Refusal, func())
 	Partners   map[string]string
+	AnyKey     bool
+	NoSource   int
 	Host       string
 	Out        io.Writer
 	Vocabulary map[string]bool
@@ -199,7 +202,7 @@ func (rec *Recorder) inward(path string) (string, string) {
 func (rec *Recorder) Begin(r Request) *Event {
 	e := &Event{RequestID: r.ID, Time: r.Time, Method: r.Method, Host: r.Host,
 		Client: rec.Pseudonyms.Pseudonym(privacy.DomainClient, r.Header.Get("User-Agent")),
-		Source: rec.Pseudonyms.Pseudonym(privacy.DomainSource, r.Source), Truncated: r.Truncated}
+		Source: rec.Pseudonyms.Pseudonym(privacy.DomainSource, r.Source), Truncated: r.Truncated, CutRequest: r.Truncated}
 	if e.Time == "" {
 		e.Time = time.Now().UTC().Format(time.RFC3339Nano)
 	}
@@ -327,22 +330,24 @@ func (rec *Recorder) Write(e *Event) {
 }
 
 func (rec *Recorder) identify(h http.Header) (Identity, string) {
-	if raw, ok := token.FromHeader(h.Get("Authorization")); ok {
-		if rec.Tokens == nil {
-			return Identity{Kind: "unverified"}, "bearer"
+	raw, bearer := token.FromHeader(h.Get("Authorization"))
+	if bearer && rec.Tokens != nil {
+		if c, err := rec.Tokens.Verify(raw); err == nil {
+			return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, c.Subject), Kind: "user", Role: c.Role, Verified: true, AuthTime: c.AuthTime}, "bearer"
 		}
-		c, err := rec.Tokens.Verify(raw)
-		if err != nil {
-			return Identity{Kind: "unverified"}, "bearer"
-		}
-		return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, c.Subject), Kind: "user", Role: c.Role, Verified: true, AuthTime: c.AuthTime}, "bearer"
 	}
 	if key := h.Get("X-API-Key"); key != "" {
 		name, ok := rec.Partners[key]
+		if !ok && rec.AnyKey && len(key) >= 16 {
+			name, ok = "key:"+key, true
+		}
 		if !ok {
 			return Identity{Kind: "unverified"}, "api_key"
 		}
 		return Identity{ID: rec.Pseudonyms.Pseudonym(privacy.DomainIdentity, name), Kind: "partner", Role: "partner", Verified: true}, "api_key"
+	}
+	if bearer {
+		return Identity{Kind: "unverified"}, "bearer"
 	}
 	return Identity{Kind: "anonymous"}, "none"
 }

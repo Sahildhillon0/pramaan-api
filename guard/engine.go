@@ -247,6 +247,8 @@ type use struct {
 	object     object
 }
 
+const maxUses = 64
+
 func (g *Engine) uses(e *capture.Event) []use {
 	var out []use
 	for i, p := range e.PathParams {
@@ -263,6 +265,9 @@ func (g *Engine) uses(e *capture.Event) []use {
 	}
 	for _, f := range e.RequestFields {
 		for _, v := range f.Values {
+			if len(out) >= maxUses {
+				return out
+			}
 			out = append(out, use{"b:" + f.Path, "", object{g.typeOf(FieldNoun(e.Path, f.Path)), v}})
 		}
 	}
@@ -496,7 +501,7 @@ func (g *Engine) Learn(e *capture.Event, d Decision) {
 			kind, confidence = Owns, 0.9
 		}
 		noun := g.typeOf(FieldNoun(e.Path, f.Path))
-		if e.Truncated && kind == Owns {
+		if e.Truncated && !e.CutRequest && kind == Owns {
 			p.incomplete[noun] = true
 		}
 		for _, v := range f.Values {

@@ -42,7 +42,10 @@ def static_evidence(estate, sources=SOURCES):
     if "openapi" in sources:
         for key, retired in (("specs", False), ("retired_specs", True)):
             for path in estate.get(key, []):
-                evidence += openapi.scan(path, retired=retired)
+                try:
+                    evidence += openapi.scan(path, retired=retired)
+                except (openapi.SpecError, AttributeError, TypeError, KeyError, IndexError, ValueError) as e:
+                    gaps.append(f"{path}: specification could not be read ({type(e).__name__})")
     if "code" in sources:
         for root in estate.get("code", []):
             found, missed = code.scan(root)

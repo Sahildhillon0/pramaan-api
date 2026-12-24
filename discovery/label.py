@@ -21,7 +21,7 @@ def _merge_traffic(rows):
             status[code] = status.get(code, 0) + n
     return {
         "requests": sum(r["requests"] for r in rows), "callers": max(r["callers"] for r in rows),
-        "answered": sum(r["answered"] for r in rows), "status": status,
+        "answered": sum(r["answered"] for r in rows), "proved": sum(r.get("proved", r["answered"]) for r in rows), "status": status,
         "auth_ok": sorted({a for r in rows for a in r["auth_ok"]}), "kinds": sorted({k for r in rows for k in r["kinds"]}),
         "deprecated": any(r["deprecated"] for r in rows), "sunset": max(r["sunset"] for r in rows),
         "first_seen": min(r["first_seen"] for r in rows), "last_seen": max(r["last_seen"] for r in rows),
@@ -50,6 +50,19 @@ def _owner(api, owners, services):
     return services.get(api.get("service"), {}).get("owner") or "unassigned"
 
 
+def _owasp(lifecycle, findings):
+    out = []
+    if lifecycle in ("shadow", "zombie", "deprecated"):
+        out.append("API9:2023 Improper Inventory Management")
+    if any("sign-in" in f for f in findings):
+        out.append("API2:2023 Broken Authentication")
+    if any("internal" in f for f in findings):
+        out.append("API8:2023 Security Misconfiguration")
+    if any("missing from the specification" in f for f in findings):
+        out.append("API3:2023 Broken Object Property Level Authorization")
+    return out
+
+
 def label(apis, estate, routes=None):
     by_source = {a["key"]: {e["source"] for e in a["evidence"]} for a in apis}
     families = {}
@@ -76,7 +89,9 @@ def label(apis, estate, routes=None):
                 retired.append(f"replaced by {newer[0]['key']}")
         if traffic and traffic["sunset"] and traffic["sunset"] < traffic["last_seen"][:10]:
             retired.append(f"its own sunset date was {traffic['sunset']}")
-        if in_use:
+        if in_use and not traffic["proved"]:
+            reasons.append(f"requested {traffic['requests']} times, but every answer was a refusal or an error, which does not show that it exists")
+        elif in_use:
             reasons.append(f"answered {traffic['answered']} of {traffic['requests']} requests from {traffic['callers']} callers")
         elif traffic:
             reasons.append("requested, but never answered")
@@ -99,7 +114,7 @@ def label(apis, estate, routes=None):
             lifecycle = "zombie"
         elif specs:
             lifecycle = "deprecated" if deprecated else "documented"
-        elif in_use or apps and deployed and audience != "internal":
+        elif in_use and (deployed or apps or traffic["proved"]) or apps and deployed and audience != "internal":
             lifecycle = "shadow"
         else:
             lifecycle = "unconfirmed"
@@ -141,7 +156,7 @@ def label(apis, estate, routes=None):
             "promised_fields": sorted(promised), "auth": {"declared": declared, "observed": observed},
             "exposure": exposure,
             "sensitive_types": types, "sensitive": traffic["sensitive"] if traffic else [],
-            "findings": findings, "traffic": {k: v for k, v in traffic.items() if k != "sensitive"} if traffic else None,
+            "findings": findings, "owasp": _owasp(lifecycle, findings), "traffic": {k: v for k, v in traffic.items() if k != "sensitive"} if traffic else None,
             "risk": round(0.5 * LABEL_RISK[primary] + 0.35 * data + 0.15 * exposed, 2),
             "evidence": [{"id": e["id"], "source": e["source"], "path": e.get("public") or e["path"], "location": e["location"], "score": e["score"]}
                          for e in a["evidence"]],

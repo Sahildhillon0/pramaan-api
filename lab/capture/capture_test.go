@@ -3,6 +3,7 @@ package capture
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -219,5 +220,49 @@ func TestRenamedPathsAreTheSameAPI(t *testing.T) {
 	rec.Rewrites = []Rewrite{{Prefix: "/mobile", To: "/"}}
 	if path, via := rec.inward("/mobiles/7"); path != "/mobiles/7" || via != "" {
 		t.Errorf("a longer word was renamed to %q", path)
+	}
+}
+
+func TestHARFile(t *testing.T) {
+	claims := base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"ravi@example.com","role":"customer"}`))
+	raw := "eyJhbGciOiJSUzI1NiJ9." + claims + ".c2lnbmF0dXJl"
+	file := `{"log":{"entries":[{"startedDateTime":"2026-12-01T10:00:00.5+05:30",
+	 "request":{"method":"get","url":"https://bank.example/v1/accounts/1002?view=full","headers":[{"name":"Authorization","value":"Bearer ` + raw + `"},{"name":"X-Forwarded-For","value":"10.0.0.7, 10.0.0.1"}]},
+	 "response":{"status":200,"headers":[{"name":"Content-Type","value":"application/json"}],"content":{"size":40,"text":"{\"account\":\"1002\",\"pan\":\"ABCDE1234F\"}"}}},
+	 {"request":{"method":"","url":"x"},"response":{"status":0}}]}}`
+	var out bytes.Buffer
+	p, _ := privacy.New("k1", bytes.Repeat([]byte{7}, 32))
+	rec := &Recorder{Pseudonyms: p, Out: &out, Tokens: identity.Recorded{}}
+	n, err := rec.HAR(strings.NewReader(file))
+	if err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	var e Event
+	if err := json.Unmarshal(out.Bytes(), &e); err != nil {
+		t.Fatal(err)
+	}
+	if e.Time != "2026-12-01T04:30:00.5Z" || e.Method != "GET" || e.Host != "bank.example" || e.Status != 200 || !e.Identity.Verified || e.Identity.Role != "customer" || len(e.ResponseFields) == 0 {
+		t.Fatalf("%+v", e)
+	}
+	for _, planted := range []string{raw, "ravi@example.com", "1002", "ABCDE1234F", "10.0.0.7"} {
+		if strings.Contains(out.String(), planted) {
+			t.Fatal("raw value written: ", planted)
+		}
+	}
+}
+
+func TestBadBearerDoesNotHideAKey(t *testing.T) {
+	rec := newRecorder(t, io.Discard)
+	rec.Partners = map[string]string{"partner-key": "settlement"}
+	h := http.Header{}
+	h.Set("Authorization", "Bearer junk")
+	h.Set("X-API-Key", "partner-key")
+	if who, _ := rec.identify(h); who.Kind != "partner" || !who.Verified {
+		t.Errorf("%+v", who)
+	}
+	h = http.Header{}
+	h.Set("Authorization", "bearer  "+token.Issue(secret, token.Claims{Subject: "ravi", Role: "customer"}))
+	if who, _ := rec.identify(h); who.Kind != "user" || !who.Verified {
+		t.Errorf("%+v", who)
 	}
 }

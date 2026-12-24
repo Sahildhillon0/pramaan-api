@@ -7,7 +7,7 @@ python run_demo.py --pause=4    wait 4 seconds at each step, for talking over it
 python run_demo.py --keep       leave the dashboard open afterwards
 ```
 
-It needs Docker and Node.js. Each step checks its own result and stops the run with an error if something is wrong. **Backup:** [demo.webm](demo.webm) is a recording of the dashboard during the demo; it opens in any browser. It was made before the stolen partner key was added to step 5.
+It needs Docker and Node.js. Each step checks its own result and stops the run with an error if something is wrong. **Backup:** [demo.webm](demo.webm) is a recording of the dashboard during the demo; it opens in any browser. It lasts about a minute and a half and shows all ten steps. The recorder adds the captions, outlines the partner key finding and shortens the wait for traffic in step 1.
 
 To follow along, open `http://127.0.0.1:8930` and sign in with a key from `.lab/access-keys.json`.
 

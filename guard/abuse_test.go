@@ -344,3 +344,30 @@ func TestPartnerKeyFromANewAddress(t *testing.T) {
 		t.Fatalf("strict mode refused the usual address: %+v", d)
 	}
 }
+
+func TestOwnLoginDoesNotClearAnotherAccount(t *testing.T) {
+	s := newShopper()
+	both := append(form("username", "attacker"), form("id", "victim")...)
+	var last Decision
+	for i := range 12 {
+		if i%3 == 2 {
+			s.do("", "den", "POST", "/auth/login", 200, nil, both, nil)
+		}
+		last = s.do("", fmt.Sprint("address", i), "POST", "/auth/login", 401, nil, form("username", "victim"), nil)
+	}
+	if last.Kind != "code_guessing" || last.Action != Block {
+		t.Errorf("guessing hidden by the attacker's own login: %+v", last)
+	}
+}
+
+func TestHugeBodyIsCapped(t *testing.T) {
+	s := newShopper()
+	var body []capture.Field
+	for i := range 5000 {
+		body = append(body, form(fmt.Sprint("k", i), fmt.Sprint("v", i))...)
+	}
+	e := &capture.Event{Time: began.Format(time.RFC3339Nano), Method: "POST", Path: "/auth/login", RequestFields: body}
+	if n := len(s.g.uses(e)); n > maxUses {
+		t.Errorf("%d uses kept", n)
+	}
+}

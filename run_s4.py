@@ -206,6 +206,12 @@ def drill(check, keys, other_model):
 
     def policy(why, **patch):
         r = boss("POST", "/policy", {**patch, "reason": why})
+        for _ in range(6):
+            # just after a pause the service may still see its old failed connection
+            if r["status"] != 503:
+                break
+            time.sleep(0.5)
+            r = boss("POST", "/policy", {**patch, "reason": why})
         if r["status"] != 200:
             sys.exit(f"policy change failed: {r['status']} {r['body']}")
         settle()

@@ -45,5 +45,6 @@ func Verify(secret []byte, raw string) (Claims, error) {
 }
 
 func FromHeader(header string) (string, bool) {
-	return strings.CutPrefix(header, "Bearer ")
+	scheme, raw, ok := strings.Cut(strings.TrimSpace(header), " ")
+	return strings.TrimSpace(raw), ok && strings.EqualFold(scheme, "Bearer")
 }

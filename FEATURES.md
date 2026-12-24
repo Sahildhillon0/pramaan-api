@@ -1,6 +1,6 @@
 # Features
 
-**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) and S3 (F-D13, F-B4 to F-B7, F-T2 to F-T7) and S4 (F-E2 to F-E6, F-E8, F-U3) are done. Every other feature is not started.
+**Status:** S0 (F-P1, F-P2, F-V1, F-V2, F-V3) and S1 (F-D1 to F-D8, F-U1) and S2 (F-B1, F-B2, F-B3, F-B8, F-T1, F-T8, F-E1, F-E7, F-E9, F-U2) and S3 (F-D13, F-B4 to F-B7, F-T2 to F-T7) and S4 (F-E2 to F-E6, F-E8, F-U3) and S5 (F-D9 to F-D12, F-U4, F-U5) and S6 (F-V4, F-V5, F-T9, F-X1) are done.
 
 - **Must:** needed to answer the problem statement.
 - **Should:** strengthens the result.
@@ -131,7 +131,7 @@ No dates are given because the team size and challenge deadlines are not recorde
 - [x] Every label can be traced to evidence.
 - [x] A wrong merge can be undone.
 
-**Status on 23 December 2026: complete.** Run `python run_s1.py --crapi`. Frameworks covered: Go `net/http` and gorilla/mux, Spring, and Django. Task 4 waits for the organiser's development set.
+**Status on 23 December 2026: complete.** Run `python run_s1.py --crapi`. Frameworks covered: Go `net/http` and gorilla/mux, Spring, Django, Flask and Express. Task 4 waits for the organiser's development set.
 
 ### S2: Ownership and BOLA
 
